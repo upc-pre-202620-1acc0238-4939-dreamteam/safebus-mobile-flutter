@@ -108,17 +108,31 @@ class ActiveJourney {
   static int? _optInt(Object? value) => value == null ? null : _int(value);
 }
 
+/// Datos de una separación confirmada; solo válidos con
+/// [JourneyEndReason.automaticSeparation].
+class SeparationSummary {
+  const SeparationSummary({
+    required this.distanceMeters,
+    required this.durationSeconds,
+  });
+
+  final int distanceMeters;
+  final int durationSeconds;
+}
+
 /// Fin de viaje que no pudo enviarse (sin conexión) y se reintenta después.
 class PendingJourneyEnd {
   const PendingJourneyEnd({
     required this.journeyId,
     required this.reason,
     required this.endedAt,
+    this.summary,
   });
 
   final int journeyId;
   final JourneyEndReason reason;
   final DateTime endedAt;
+  final SeparationSummary? summary;
 
   factory PendingJourneyEnd.decode(String raw) {
     final json = jsonDecode(raw) as Map<String, dynamic>;
@@ -126,6 +140,13 @@ class PendingJourneyEnd {
       journeyId: (json['journeyId'] as num).toInt(),
       reason: JourneyEndReason.fromWire(json['reason'] as String),
       endedAt: DateTime.parse(json['endedAt'] as String),
+      summary: json['separationDistanceMeters'] == null
+          ? null
+          : SeparationSummary(
+              distanceMeters: (json['separationDistanceMeters'] as num).toInt(),
+              durationSeconds:
+                  (json['separationDurationSeconds'] as num).toInt(),
+            ),
     );
   }
 
@@ -133,6 +154,10 @@ class PendingJourneyEnd {
         'journeyId': journeyId,
         'reason': reason.wire,
         'endedAt': endedAt.toUtc().toIso8601String(),
+        if (summary != null) ...{
+          'separationDistanceMeters': summary!.distanceMeters,
+          'separationDurationSeconds': summary!.durationSeconds,
+        },
       });
 }
 

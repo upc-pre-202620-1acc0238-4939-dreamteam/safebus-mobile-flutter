@@ -78,8 +78,7 @@ void main() {
 
   testWidgets('empresa no validada se indica', (tester) async {
     await pumpSignedIn(tester,
-        handler: (_) async =>
-            jsonResponse(201, journeyBody(validated: false)));
+        handler: (_) async => jsonResponse(201, journeyBody(validated: false)));
 
     await startByManualCode(tester, 'QR-7');
 
@@ -115,8 +114,7 @@ void main() {
     expect(find.text('Permitir ubicación'), findsOneWidget);
   });
 
-  testWidgets('finalizar pide confirmación y vuelve al inicio',
-      (tester) async {
+  testWidgets('finalizar pide confirmación y vuelve al inicio', (tester) async {
     await pumpSignedIn(tester, handler: (request) async {
       if (request.url.path.endsWith('/end')) {
         return jsonResponse(200, {'status': 'ENDED'});
@@ -138,8 +136,7 @@ void main() {
     expect(find.text('ABC-123'), findsNothing);
   });
 
-  testWidgets('al reabrir la app se recupera el viaje activo',
-      (tester) async {
+  testWidgets('al reabrir la app se recupera el viaje activo', (tester) async {
     final store = MemorySecureStore();
     store.values[activeJourneyStorageKey] = _journeyJson();
     await pumpSignedIn(tester,
@@ -147,6 +144,26 @@ void main() {
 
     expect(find.text('ABC-123'), findsOneWidget);
     expect(find.text('Finalizar viaje'), findsOneWidget);
+  });
+
+  testWidgets('informa que el fin automático está activo con la app abierta',
+      (tester) async {
+    await pumpSignedIn(tester,
+        handler: (_) async => jsonResponse(201, journeyBody()));
+    await startByManualCode(tester, 'QR-7');
+
+    expect(find.textContaining('automáticamente cuando te alejes'),
+        findsOneWidget);
+  });
+
+  testWidgets('sin busId avisa que el fin automático no está disponible',
+      (tester) async {
+    await pumpSignedIn(tester,
+        handler: (_) async => jsonResponse(201, journeyBody(busId: null)));
+    await startByManualCode(tester, 'QR-7');
+
+    expect(find.textContaining('No pudimos identificar la unidad'),
+        findsOneWidget);
   });
 }
 

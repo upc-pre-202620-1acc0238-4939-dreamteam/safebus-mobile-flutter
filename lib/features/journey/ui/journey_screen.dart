@@ -78,6 +78,18 @@ class _StartJourneyView extends StatelessWidget {
           ErrorBanner(message: controller.error!),
           const SizedBox(height: 16),
         ],
+        if (controller.notice != null) ...[
+          InfoBanner(
+              icon: Icons.check_circle_outline_rounded,
+              message: controller.notice!),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: controller.clearNotice,
+              child: const Text('Entendido'),
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         Icon(Icons.qr_code_scanner_rounded,
             size: 96, color: theme.colorScheme.onSurfaceVariant),
@@ -238,6 +250,19 @@ class _ActiveJourneyView extends StatelessWidget {
                   ? 'Abrir ajustes'
                   : 'Permitir ubicación'),
             ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (access == LocationAccess.granted) ...[
+          InfoBanner(
+            icon: journey.busId == null
+                ? Icons.info_outline_rounded
+                : Icons.my_location_rounded,
+            message: journey.busId == null
+                ? 'No pudimos identificar la unidad para terminar el viaje '
+                    'automáticamente; finalízalo tú cuando bajes.'
+                : 'Terminaremos tu viaje automáticamente cuando te alejes de '
+                    'la unidad. Funciona con la app abierta.',
           ),
           const SizedBox(height: 8),
         ],

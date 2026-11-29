@@ -4,6 +4,7 @@ import '../../../core/location/location_gateway.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/secure_store.dart';
 import '../domain/active_journey.dart';
+import '../domain/separation_detector.dart';
 import 'journey_repository.dart';
 
 const String activeJourneyStorageKey = 'safebus.activeJourney';
@@ -31,11 +32,15 @@ class JourneyController extends ChangeNotifier {
   LocationAccess _locationAccess = LocationAccess.granted;
   bool _busy = false;
   String? _error;
+  String? _notice;
 
   ActiveJourney? get current => _current;
   LocationAccess get locationAccess => _locationAccess;
   bool get busy => _busy;
   String? get error => _error;
+
+  /// Aviso informativo (por ejemplo, que el viaje terminó automáticamente).
+  String? get notice => _notice;
   bool get hasActiveJourney => _current != null;
 
   /// Se llama tras iniciar o restaurar sesión: reintenta fines pendientes y
@@ -61,9 +66,11 @@ class JourneyController extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
+      await flushPendingEnd();
       final journey = await _repository.start(busQrCode);
       await _store.write(activeJourneyStorageKey, journey.encode());
       _current = journey;
+      _notice = null;
       _locationAccess = await _location.request();
       return true;
     } on ApiException catch (e) {
@@ -138,16 +145,69 @@ class JourneyController extends ChangeNotifier {
       return;
     }
     try {
-      try {
-        await _repository.end(pending.journeyId, pending.reason,
-            endedAt: pending.endedAt);
-      } on ApiException catch (e) {
-        if (e.code != 'INVALID_END_TIME') rethrow;
-        await _repository.end(pending.journeyId, pending.reason);
-      }
+      await _sendEnd(pending);
       await _store.delete(pendingJourneyEndStorageKey);
     } on ApiException catch (e) {
       if (_isTerminal(e)) await _store.delete(pendingJourneyEndStorageKey);
+    }
+  }
+
+  /// Fin automático confirmado por [SeparationDetector]. Se envía con la hora
+  /// en que empezó la separación; si no hay conexión queda pendiente con esa
+  /// misma hora y se envía tras el siguiente arranque o inicio de sesión.
+  Future<void> endAutomatically(SeparationEvaluation separation) async {
+    final journey = _current;
+    final since = separation.separatedSince;
+    final distance = separation.distanceMeters;
+    if (journey == null || _busy || since == null || distance == null) return;
+    final end = PendingJourneyEnd(
+      journeyId: journey.journeyId,
+      reason: JourneyEndReason.automaticSeparation,
+      endedAt: since,
+      summary: SeparationSummary(
+        distanceMeters: distance.round().clamp(1, 1 << 30),
+        durationSeconds: separation.separatedFor.inSeconds.clamp(1, 1 << 30),
+      ),
+    );
+    _busy = true;
+    notifyListeners();
+    try {
+      await _sendEnd(end);
+    } on ApiException catch (e) {
+      if (!_isTerminal(e)) {
+        await _store.write(pendingJourneyEndStorageKey, end.encode());
+      }
+    }
+    await _clearActive();
+    _notice = 'Tu viaje terminó automáticamente porque te alejaste de la '
+        'unidad.';
+    _busy = false;
+    notifyListeners();
+  }
+
+  void clearNotice() {
+    if (_notice == null) return;
+    _notice = null;
+    notifyListeners();
+  }
+
+  /// Envía el fin con su hora original. Si el backend la rechaza
+  /// (`INVALID_END_TIME`/`INVALID_END_SUMMARY`), reintenta con la hora del
+  /// servidor y, si el resumen sigue siendo inválido, sin resumen.
+  Future<void> _sendEnd(PendingJourneyEnd end) async {
+    try {
+      await _repository.end(end.journeyId, end.reason,
+          endedAt: end.endedAt, summary: end.summary);
+    } on ApiException catch (e) {
+      if (e.code != 'INVALID_END_TIME' && e.code != 'INVALID_END_SUMMARY') {
+        rethrow;
+      }
+      try {
+        await _repository.end(end.journeyId, end.reason, summary: end.summary);
+      } on ApiException catch (e2) {
+        if (e2.code != 'INVALID_END_SUMMARY') rethrow;
+        await _repository.end(end.journeyId, end.reason);
+      }
     }
   }
 
