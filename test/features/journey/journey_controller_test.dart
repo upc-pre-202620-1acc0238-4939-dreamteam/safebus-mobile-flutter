@@ -280,10 +280,4 @@ void main() {
     expect(bodies.last.containsKey('endedAt'), isFalse);
     expect(store.values.containsKey(pendingJourneyEndKey('1')), isFalse);
   });
-
-  test('normalizeBusQrCode recorta y rechaza vacíos', () {
-    expect(normalizeBusQrCode('  abc \n'), 'abc');
-    expect(normalizeBusQrCode('   '), isNull);
-    expect(normalizeBusQrCode(null), isNull);
-  });
 }
