@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:safebus_mobile/app/app_dependencies.dart';
+import 'package:safebus_mobile/core/location/location_gateway.dart';
 import 'package:safebus_mobile/core/media/image_validator.dart';
 import 'package:safebus_mobile/core/media/photo_picker.dart';
 import 'package:safebus_mobile/core/storage/secure_store.dart';
@@ -24,6 +25,51 @@ class FakePhotoPicker implements PhotoPicker {
     return photo;
   }
 }
+
+class FakeLocationGateway implements LocationGateway {
+  FakeLocationGateway([this.access = LocationAccess.granted]);
+
+  LocationAccess access;
+  int requests = 0;
+  int settingsOpened = 0;
+
+  @override
+  Future<LocationAccess> check() async => access;
+
+  @override
+  Future<LocationAccess> request() async {
+    requests++;
+    return access;
+  }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
+}
+
+Map<String, dynamic> journeyBody({
+  int journeyId = 41,
+  int? busId = 7,
+  int? shiftId = 12,
+  bool validated = true,
+}) =>
+    {
+      'journeyId': journeyId,
+      'status': 'ACTIVE',
+      'startedAt': '2026-11-28T14:00:00Z',
+      'bus': {
+        'plate': 'ABC-123',
+        'companyName': 'Transportes Lima',
+        'companyValidationStatus': validated ? 'VALIDATED' : 'NOT_VALIDATED',
+      },
+      'route': {
+        'name': 'Ruta 5',
+        'origin': 'Centro',
+        'destination': 'Norte',
+      },
+      'driverPublicName': 'Carlos P.',
+      if (busId != null) 'busId': busId,
+      if (shiftId != null) 'shiftId': shiftId,
+    };
 
 http.Response jsonResponse(int status, Object? body) => http.Response(
       body == null ? '' : jsonEncode(body),
@@ -48,11 +94,13 @@ AppDependencies testDependencies(
   Future<http.Response> Function(http.Request request) handler, {
   MemorySecureStore? store,
   PhotoPicker? photoPicker,
+  LocationGateway? location,
 }) {
   return AppDependencies.create(
     baseUrl: 'https://api.test',
     httpClient: MockClient(handler),
     store: store ?? MemorySecureStore(),
     photoPicker: photoPicker ?? FakePhotoPicker(),
+    location: location ?? FakeLocationGateway(),
   );
 }
