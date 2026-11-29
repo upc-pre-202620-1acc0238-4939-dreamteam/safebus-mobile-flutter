@@ -163,9 +163,15 @@ class _ManualCodeDialogState extends State<_ManualCodeDialog> {
             helperText: 'Es el texto que acompaña al QR de la unidad',
             border: OutlineInputBorder(),
           ),
-          validator: (value) => normalizeBusQrCode(value) == null
-              ? 'Ingresa el código de la unidad.'
-              : null,
+          validator: (value) {
+            try {
+              return normalizeBusQrCode(value) == null
+                  ? 'Ingresa el código de la unidad.'
+                  : null;
+            } on InvalidBusQrException catch (e) {
+              return e.message;
+            }
+          },
           onFieldSubmitted: (_) => _submit(),
         ),
       ),

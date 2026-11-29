@@ -169,9 +169,60 @@ class PendingJourneyEnd {
       };
 }
 
+/// El texto empieza con `safebus://` pero no es un QR de unidad válido.
+class InvalidBusQrException implements Exception {
+  const InvalidBusQrException();
+
+  String get message => 'El QR no es válido. Escanea el QR de la unidad o '
+      'ingresa su código.';
+
+  @override
+  String toString() => 'InvalidBusQrException';
+}
+
+final _illegalUriChars = RegExp('[\\s\\x00-\\x1F\\x7F"<>\\\\^`{|}]');
+final _badPercent = RegExp(r'%(?![0-9A-Fa-f]{2})');
+final _busIdPath = RegExp(r'^/\d+$');
+
 /// Normaliza el código leído o escrito; devuelve `null` si está vacío.
+///
+/// Sigue `BusQr.parse` de la app de Supervisor: un texto sin el esquema
+/// `safebus://` es el código tal cual (recortado); `safebus://bus/{id}?code=…`
+/// devuelve solo el `code` decodificado (UTF-8, `+` como espacio). Cualquier
+/// otro `safebus://` lanza [InvalidBusQrException]: host distinto de `bus`,
+/// id no numérico o no positivo, fragmento, parámetros extra, `code` ausente,
+/// vacío o con codificación inválida.
 String? normalizeBusQrCode(String? raw) {
   final value = raw?.trim();
   if (value == null || value.isEmpty) return null;
-  return value;
+  if (!value.startsWith('safebus://')) return value;
+  if (_illegalUriChars.hasMatch(value) || _badPercent.hasMatch(value)) {
+    throw const InvalidBusQrException();
+  }
+  final Uri uri;
+  try {
+    uri = Uri.parse(value);
+  } on FormatException {
+    throw const InvalidBusQrException();
+  }
+  final busId = _busIdPath.hasMatch(uri.path)
+      ? int.tryParse(uri.path.substring(1))
+      : null;
+  if (!value.startsWith('safebus://bus') ||
+      uri.authority != 'bus' ||
+      uri.hasFragment ||
+      !uri.query.startsWith('code=') ||
+      uri.query.contains('&') ||
+      busId == null ||
+      busId <= 0) {
+    throw const InvalidBusQrException();
+  }
+  final String code;
+  try {
+    code = Uri.decodeQueryComponent(uri.query.substring('code='.length));
+  } on Object {
+    throw const InvalidBusQrException();
+  }
+  if (code.trim().isEmpty) throw const InvalidBusQrException();
+  return code;
 }
