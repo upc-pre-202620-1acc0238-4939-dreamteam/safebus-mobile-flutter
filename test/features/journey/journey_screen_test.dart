@@ -125,7 +125,7 @@ void main() {
     });
     await startByManualCode(tester, 'QR-7');
 
-    final endButton = find.widgetWithText(FilledButton, 'Finalizar viaje');
+    final endButton = find.widgetWithText(OutlinedButton, 'Finalizar viaje');
     await tester.ensureVisible(endButton);
     await tester.pumpAndSettle();
     await tester.tap(endButton);

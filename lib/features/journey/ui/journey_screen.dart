@@ -5,6 +5,8 @@ import '../../../app/app_dependencies.dart';
 import '../../../core/location/location_gateway.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/error_banner.dart';
+import '../../panic_request/ui/panic_request_screen.dart';
+import '../../panic_request/ui/queued_requests_card.dart';
 import '../data/journey_controller.dart';
 import '../domain/active_journey.dart';
 import 'qr_scanner_screen.dart';
@@ -23,10 +25,16 @@ class JourneyScreen extends StatelessWidget {
           listenable: controller,
           builder: (context, _) => SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: controller.current == null
-                ? _StartJourneyView(controller: controller)
-                : _ActiveJourneyView(
-                    controller: controller, journey: controller.current!),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                controller.current == null
+                    ? _StartJourneyView(controller: controller)
+                    : _ActiveJourneyView(
+                        controller: controller, journey: controller.current!),
+                const QueuedRequestsCard(),
+              ],
+            ),
           ),
         ),
       ),
@@ -293,6 +301,15 @@ class _ActiveJourneyView extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.critical),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => PanicRequestScreen(journeyId: journey.journeyId),
+          )),
+          icon: const Icon(Icons.warning_amber_rounded),
+          label: const Text('Solicitar ayuda de seguridad'),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
           onPressed: busy ? null : () => _confirmEnd(context),
           icon: busy
               ? const SizedBox(
