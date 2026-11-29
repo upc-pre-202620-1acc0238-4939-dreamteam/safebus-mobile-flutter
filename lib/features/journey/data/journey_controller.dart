@@ -10,22 +10,40 @@ import 'journey_repository.dart';
 const String activeJourneyStorageKey = 'safebus.activeJourney';
 const String pendingJourneyEndStorageKey = 'safebus.pendingJourneyEnd';
 
-/// Estado del viaje activo: se persiste en almacenamiento seguro y se recupera
-/// al reabrir la app o volver a iniciar sesión.
+/// Claves por cuenta (`sub` del JWT). Las claves sin sufijo son de la versión
+/// anterior, sin dueño: ya no se leen.
+String activeJourneyKey(String ownerId) =>
+    '$activeJourneyStorageKey.${Uri.encodeComponent(ownerId)}';
+String pendingJourneyEndKey(String ownerId) =>
+    '$pendingJourneyEndStorageKey.${Uri.encodeComponent(ownerId)}';
+
+/// La sesión cambió de cuenta en medio de una operación.
+class _SessionChanged implements Exception {
+  const _SessionChanged();
+}
+
+/// Estado del viaje activo de la cuenta con sesión: se persiste en
+/// almacenamiento seguro por cuenta y se recupera al reabrir la app o volver
+/// a iniciar sesión. Nunca expone ni opera sobre datos de otra cuenta.
 class JourneyController extends ChangeNotifier {
   JourneyController({
     required JourneyRepository repository,
     required SecureStore store,
     required LocationGateway location,
+    required String? Function() ownerId,
     DateTime Function()? now,
   })  : _repository = repository,
         _store = store,
         _location = location,
+        _ownerId = ownerId,
         _now = now ?? DateTime.now;
 
   final JourneyRepository _repository;
   final SecureStore _store;
   final LocationGateway _location;
+
+  /// Id de la cuenta con sesión activa, o nulo si no hay sesión.
+  final String? Function() _ownerId;
   final DateTime Function() _now;
 
   ActiveJourney? _current;
@@ -33,6 +51,11 @@ class JourneyController extends ChangeNotifier {
   bool _busy = false;
   String? _error;
   String? _notice;
+
+  /// Cuenta a la que pertenece lo que hay en memoria, y contador que invalida
+  /// las operaciones en curso cuando esa cuenta deja de ser la activa.
+  String? _stateOwner;
+  int _epoch = 0;
 
   ActiveJourney? get current => _current;
   LocationAccess get locationAccess => _locationAccess;
@@ -43,123 +66,188 @@ class JourneyController extends ChangeNotifier {
   String? get notice => _notice;
   bool get hasActiveJourney => _current != null;
 
-  /// Se llama tras iniciar o restaurar sesión: reintenta fines pendientes y
-  /// recupera el viaje guardado.
+  /// Al cambiar la sesión: si lo que hay en memoria es de otra cuenta (o ya
+  /// no hay sesión), lo descarta y anula las operaciones en curso. Lo guardado
+  /// en el teléfono se conserva para su dueño. Debe registrarse antes que los
+  /// oyentes que leen [current] (p. ej. el fin automático).
+  void onSessionChanged() {
+    final owner = _stateOwner;
+    if (owner == null || owner == _ownerId()) return;
+    _current = null;
+    _stateOwner = null;
+    _locationAccess = LocationAccess.granted;
+    _busy = false;
+    _error = null;
+    _notice = null;
+    _epoch++;
+    notifyListeners();
+  }
+
+  bool _isSame(String owner, int epoch) =>
+      _epoch == epoch && _ownerId() == owner;
+
+  /// Se llama tras iniciar o restaurar sesión: reintenta los fines pendientes
+  /// de esa cuenta y recupera su viaje guardado.
   Future<void> onSessionStarted() async {
+    final owner = _ownerId();
+    if (owner == null) return;
+    _stateOwner = owner;
+    final epoch = _epoch;
     await flushPendingEnd();
-    if (_current != null) return;
-    final raw = await _store.read(activeJourneyStorageKey);
-    if (raw == null) return;
+    if (!_isSame(owner, epoch) || _current != null) return;
+    final key = activeJourneyKey(owner);
+    final raw = await _store.read(key);
+    if (raw == null || !_isSame(owner, epoch)) return;
+    final ActiveJourney journey;
     try {
-      _current = ActiveJourney.decode(raw);
+      journey = ActiveJourney.decode(raw);
     } on Object {
-      await _store.delete(activeJourneyStorageKey);
+      await _store.delete(key);
       return;
     }
-    _locationAccess = await _location.check();
+    final access = await _location.check();
+    if (!_isSame(owner, epoch)) return;
+    _current = journey;
+    _locationAccess = access;
     notifyListeners();
   }
 
   Future<bool> start(String busQrCode) async {
     if (_busy) return false;
+    final owner = _ownerId();
+    if (owner == null) return false;
+    _stateOwner = owner;
+    final epoch = _epoch;
     _busy = true;
     _error = null;
     notifyListeners();
     try {
       await flushPendingEnd();
+      // Sin await entre esta comprobación y la lectura del token en ApiClient.
+      if (!_isSame(owner, epoch)) return false;
       final journey = await _repository.start(busQrCode);
-      await _store.write(activeJourneyStorageKey, journey.encode());
+      // El viaje ya existe en el backend: se guarda para su dueño aunque la
+      // sesión haya cambiado, y lo recupera cuando vuelva a entrar.
+      await _store.write(activeJourneyKey(owner), journey.encode());
+      if (!_isSame(owner, epoch)) return false;
       _current = journey;
       _notice = null;
-      _locationAccess = await _location.request();
+      final access = await _location.request();
+      if (!_isSame(owner, epoch)) return false;
+      _locationAccess = access;
       return true;
     } on ApiException catch (e) {
-      _error = e.message;
+      if (_isSame(owner, epoch)) _error = e.message;
       return false;
     } finally {
-      _busy = false;
-      notifyListeners();
+      if (_epoch == epoch) {
+        _busy = false;
+        notifyListeners();
+      }
     }
   }
 
   /// Fin manual: si falla por red el viaje sigue activo y se puede reintentar.
   Future<bool> endManually() async {
     final journey = _current;
-    if (journey == null || _busy) return false;
+    final owner = _stateOwner;
+    if (journey == null || owner == null || _busy) return false;
+    final epoch = _epoch;
     _busy = true;
     _error = null;
     notifyListeners();
     try {
       await _repository.end(journey.journeyId, JourneyEndReason.manual);
-      await _clearActive();
+      await _clearActive(owner);
       return true;
     } on ApiException catch (e) {
-      if (_isTerminal(e)) {
-        await _clearActive();
-        _error = e.message;
-      } else {
-        _error = e.message;
-      }
+      if (_isTerminal(e)) await _clearActive(owner);
+      if (_epoch != epoch) return false;
+      _error = e.message;
       return !hasActiveJourney;
     } finally {
-      _busy = false;
-      notifyListeners();
+      if (_epoch == epoch) {
+        _busy = false;
+        notifyListeners();
+      }
     }
   }
 
-  /// Gancho previo al cierre de sesión: termina el viaje con `SIGN_OUT` o, si
-  /// no hay conexión, lo encola para enviarlo tras el próximo inicio de sesión.
+  /// Gancho previo al cierre de sesión (todavía con la sesión de su dueño):
+  /// termina el viaje con `SIGN_OUT` o, si no hay conexión, lo encola para
+  /// enviarlo cuando esa cuenta vuelva a iniciar sesión.
   Future<void> endForSignOut() async {
     final journey = _current;
-    if (journey == null) return;
+    final owner = _ownerId();
+    if (journey == null || owner == null || _stateOwner != owner) return;
+    final epoch = _epoch;
     final endedAt = _now();
     try {
       await _repository.end(journey.journeyId, JourneyEndReason.signOut);
     } on ApiException catch (e) {
       if (!_isTerminal(e)) {
-        await _store.write(
-          pendingJourneyEndStorageKey,
+        await _addPending(
+          owner,
           PendingJourneyEnd(
             journeyId: journey.journeyId,
             reason: JourneyEndReason.signOut,
             endedAt: endedAt,
-          ).encode(),
+          ),
         );
       }
     }
-    await _clearActive();
+    await _clearActive(owner);
+    if (_epoch != epoch) return;
     _error = null;
     notifyListeners();
   }
 
-  /// Reintenta el fin pendiente. Se conserva solo si el fallo es de conexión o
-  /// del servidor; cualquier otra respuesta lo descarta.
+  /// Reintenta los fines pendientes de la cuenta activa, del más antiguo al
+  /// más reciente. Un fin se conserva si el fallo es de conexión, del
+  /// servidor o de sesión (401), o si la sesión cambió de cuenta; solo otra
+  /// respuesta 4xx de su propia cuenta lo descarta.
   Future<void> flushPendingEnd() async {
-    final raw = await _store.read(pendingJourneyEndStorageKey);
+    final owner = _ownerId();
+    if (owner == null) return;
+    final key = pendingJourneyEndKey(owner);
+    final raw = await _store.read(key);
     if (raw == null) return;
-    final PendingJourneyEnd pending;
+    final List<PendingJourneyEnd> pending;
     try {
-      pending = PendingJourneyEnd.decode(raw);
+      pending = PendingJourneyEnd.decodeList(raw);
     } on Object {
-      await _store.delete(pendingJourneyEndStorageKey);
+      await _store.delete(key);
       return;
     }
-    try {
-      await _sendEnd(pending);
-      await _store.delete(pendingJourneyEndStorageKey);
-    } on ApiException catch (e) {
-      if (_isTerminal(e)) await _store.delete(pendingJourneyEndStorageKey);
+    for (final end in pending) {
+      try {
+        await _sendEnd(owner, end);
+      } on _SessionChanged {
+        return;
+      } on ApiException catch (e) {
+        if (!_isTerminal(e)) return;
+      }
+      await _removePending(owner, end.journeyId);
     }
   }
 
   /// Fin automático confirmado por [SeparationDetector]. Se envía con la hora
   /// en que empezó la separación; si no hay conexión queda pendiente con esa
-  /// misma hora y se envía tras el siguiente arranque o inicio de sesión.
+  /// misma hora y se envía tras el siguiente arranque o inicio de sesión de
+  /// su dueño.
   Future<void> endAutomatically(SeparationEvaluation separation) async {
     final journey = _current;
+    final owner = _stateOwner;
     final since = separation.separatedSince;
     final distance = separation.distanceMeters;
-    if (journey == null || _busy || since == null || distance == null) return;
+    if (journey == null ||
+        owner == null ||
+        _ownerId() != owner ||
+        _busy ||
+        since == null ||
+        distance == null) {
+      return;
+    }
     final end = PendingJourneyEnd(
       journeyId: journey.journeyId,
       reason: JourneyEndReason.automaticSeparation,
@@ -169,16 +257,18 @@ class JourneyController extends ChangeNotifier {
         durationSeconds: separation.separatedFor.inSeconds.clamp(1, 1 << 30),
       ),
     );
+    final epoch = _epoch;
     _busy = true;
     notifyListeners();
     try {
-      await _sendEnd(end);
+      await _sendEnd(owner, end);
+    } on _SessionChanged {
+      await _addPending(owner, end);
     } on ApiException catch (e) {
-      if (!_isTerminal(e)) {
-        await _store.write(pendingJourneyEndStorageKey, end.encode());
-      }
+      if (!_isTerminal(e)) await _addPending(owner, end);
     }
-    await _clearActive();
+    await _clearActive(owner);
+    if (_epoch != epoch) return;
     _notice = 'Tu viaje terminó automáticamente porque te alejaste de la '
         'unidad.';
     _busy = false;
@@ -194,19 +284,28 @@ class JourneyController extends ChangeNotifier {
   /// Envía el fin con su hora original. Si el backend la rechaza
   /// (`INVALID_END_TIME`/`INVALID_END_SUMMARY`), reintenta con la hora del
   /// servidor y, si el resumen sigue siendo inválido, sin resumen.
-  Future<void> _sendEnd(PendingJourneyEnd end) async {
+  ///
+  /// Antes de cada petición comprueba (sin await de por medio) que la sesión
+  /// siga siendo de [owner]; si no, lanza [_SessionChanged] y nada sale con el
+  /// token de otra cuenta.
+  Future<void> _sendEnd(String owner, PendingJourneyEnd end) async {
+    Future<void> send({DateTime? endedAt, SeparationSummary? summary}) {
+      if (_ownerId() != owner) throw const _SessionChanged();
+      return _repository.end(end.journeyId, end.reason,
+          endedAt: endedAt, summary: summary);
+    }
+
     try {
-      await _repository.end(end.journeyId, end.reason,
-          endedAt: end.endedAt, summary: end.summary);
+      await send(endedAt: end.endedAt, summary: end.summary);
     } on ApiException catch (e) {
       if (e.code != 'INVALID_END_TIME' && e.code != 'INVALID_END_SUMMARY') {
         rethrow;
       }
       try {
-        await _repository.end(end.journeyId, end.reason, summary: end.summary);
+        await send(summary: end.summary);
       } on ApiException catch (e2) {
         if (e2.code != 'INVALID_END_SUMMARY') rethrow;
-        await _repository.end(end.journeyId, end.reason);
+        await send();
       }
     }
   }
@@ -236,8 +335,45 @@ class JourneyController extends ChangeNotifier {
         status != 429;
   }
 
-  Future<void> _clearActive() async {
-    _current = null;
-    await _store.delete(activeJourneyStorageKey);
+  /// Borra el viaje activo guardado de [owner] y, si es el de la memoria, lo
+  /// quita. Nunca toca el de otra cuenta.
+  Future<void> _clearActive(String owner) async {
+    if (_stateOwner == owner) _current = null;
+    await _store.delete(activeJourneyKey(owner));
+  }
+
+  Future<List<PendingJourneyEnd>> _readPending(String owner) async {
+    final raw = await _store.read(pendingJourneyEndKey(owner));
+    if (raw == null) return [];
+    try {
+      return PendingJourneyEnd.decodeList(raw);
+    } on Object {
+      return [];
+    }
+  }
+
+  Future<void> _writePending(
+      String owner, List<PendingJourneyEnd> pending) async {
+    final key = pendingJourneyEndKey(owner);
+    if (pending.isEmpty) {
+      await _store.delete(key);
+    } else {
+      await _store.write(key, PendingJourneyEnd.encodeList(pending));
+    }
+  }
+
+  /// Agrega un fin pendiente de [owner] sin pisar los demás; si ya había uno
+  /// del mismo viaje, lo reemplaza.
+  Future<void> _addPending(String owner, PendingJourneyEnd end) async {
+    final pending = await _readPending(owner)
+      ..removeWhere((e) => e.journeyId == end.journeyId)
+      ..add(end);
+    await _writePending(owner, pending);
+  }
+
+  Future<void> _removePending(String owner, int journeyId) async {
+    final pending = await _readPending(owner)
+      ..removeWhere((e) => e.journeyId == journeyId);
+    await _writePending(owner, pending);
   }
 }

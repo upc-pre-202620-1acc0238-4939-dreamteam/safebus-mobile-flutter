@@ -138,7 +138,7 @@ void main() {
 
   testWidgets('al reabrir la app se recupera el viaje activo', (tester) async {
     final store = MemorySecureStore();
-    store.values[activeJourneyStorageKey] = _journeyJson();
+    store.values[activeJourneyKey('1')] = _journeyJson();
     await pumpSignedIn(tester,
         handler: (_) async => http.Response('', 500), store: store);
 

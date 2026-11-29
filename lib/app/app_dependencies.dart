@@ -59,7 +59,11 @@ class AppDependencies {
       repository: JourneyRepository(api),
       store: secureStore,
       location: locationGateway,
+      ownerId: () => session.userId,
     );
+    // Antes que el fin automático: limpia el viaje de la cuenta anterior antes
+    // de que nadie lo lea con la sesión nueva.
+    session.addListener(journey.onSessionChanged);
     final panicRequests = PanicRequestController(
       repository: PanicRequestRepository(api),
       outbox: outbox ?? OutboxDatabase.open(),
