@@ -67,6 +67,16 @@ lib/
 - Solo se aceptan cuentas con rol `PASSENGER`.
 - `SessionController` expone ganchos (`addBeforeSignOutHook`, `addAfterSignInHook`) para que el viaje activo se termine o se encole al cerrar sesión.
 
+## Viaje por QR (US06)
+
+- **Mi viaje**: escanear el QR de la unidad (`mobile_scanner`) o ingresar el código manualmente (también se ofrece si la cámara no está disponible). Llama a `POST /api/v1/journeys` y muestra placa, empresa y su validación, ruta, trayecto y conductor.
+- El viaje activo (incluidos `busId` y `shiftId`) se guarda en almacenamiento seguro y se recupera al reabrir la app o volver a iniciar sesión.
+- Si se deniega el permiso de ubicación o el GPS está apagado, el viaje continúa y se avisa; se puede finalizar manualmente.
+- **Finalizar** envía `reason=MANUAL`. Si falla la red, el viaje sigue activo y se puede reintentar.
+- **Cerrar sesión** termina el viaje con `SIGN_OUT`; sin conexión el fin se encola (con la hora original) y se envía tras el siguiente inicio de sesión. Un 403 `JOURNEY_ACCESS_DENIED` descarta el pendiente.
+- Dependencia del backend: `busId` y `shiftId` en la respuesta de `POST /api/v1/journeys` requieren la rama `feature/journey-bus-reference` de `safebus-api` desplegada. Sin ella la app funciona, pero `busId` queda nulo.
+- Limitación: al cambiar de cuenta en el mismo dispositivo tras una sesión expirada, el viaje local de la cuenta anterior solo se descarta cuando el backend responde 403 al finalizarlo.
+
 ## Firma release y distribución (Firebase App Distribution, solo Android)
 
 Railway aloja únicamente el backend. La app se distribuye como APK subido **manualmente** desde la consola de Firebase App Distribution (no se usa el SDK de Firebase).
