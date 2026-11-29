@@ -72,6 +72,7 @@ lib/
 ## Viaje por QR (US06)
 
 - **Mi viaje**: escanear el QR de la unidad (`mobile_scanner`) o ingresar el código manualmente (también se ofrece si la cámara no está disponible). Llama a `POST /api/v1/journeys` y muestra placa, empresa y su validación, ruta, trayecto y conductor.
+- El QR de la unidad que emite la app de Supervisor es `safebus://bus/{id}?code={credencial}`: al escanear o escribir, la app envía solo el `code` decodificado (mismas reglas que `BusQr.parse`). Un texto sin ese esquema se envía tal cual; un `safebus://` mal formado se rechaza con un mensaje.
 - El viaje activo (incluidos `busId` y `shiftId`) se guarda en almacenamiento seguro, por cuenta (clave con el `sub` del JWT), y se recupera al reabrir la app o volver a iniciar sesión con esa misma cuenta.
 - Si se deniega el permiso de ubicación o el GPS está apagado, el viaje continúa y se avisa; se puede finalizar manualmente.
 - **Finalizar** envía `reason=MANUAL`. Si falla la red, el viaje sigue activo y se puede reintentar.
