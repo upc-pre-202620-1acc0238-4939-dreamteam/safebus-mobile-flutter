@@ -12,3 +12,10 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firma de release y Firebase (nunca versionar)
+keystore.properties
+key.properties
+*.jks
+*.keystore
+google-services.json

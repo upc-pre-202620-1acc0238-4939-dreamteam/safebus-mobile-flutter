@@ -1,83 +1,139 @@
-# SafeBus Mobile — Flutter
+# SafeBus Mobile — Flutter (Pasajero)
 
-Aplicación móvil de **SafeBus** (startup **DreamTeam**), orientada a la seguridad en el transporte público. Esta es la versión en **Flutter** del proyecto mobile.
+Aplicación móvil de **SafeBus** (startup **DreamTeam**) en Flutter. Está dirigida **solo al segmento Pasajero** y abre directamente en el flujo del pasajero (inicio de sesión / registro). Ya no existe selector de rol.
 
-> **Alcance de esta entrega: 30%.** Incluye toda la base del proyecto (tema, paleta y tipografía oficiales, navegación y selección de rol) y el **rol Conductor** completo. Los roles **Pasajero** y **Supervisor** quedan como pantallas marcadas "pendiente" y forman parte del 70% restante.
+## Estado
 
-## Características incluidas (30%)
+| Bloque | Contenido | Rama |
+|---|---|---|
+| 1 | Base de red, registro (US23) y sesión (US16) | `feature/passenger-api-auth` |
+| 2 | Viaje por QR (US06) | `feature/passenger-journey` |
+| 3 | Solicitud de pánico (US08) | `feature/passenger-panic-request` |
+| 4 | Fin automático del viaje (US24) | `feature/passenger-auto-exit` |
 
-- Estructura del proyecto Flutter con arquitectura por features.
-- Tema **Material 3** con la paleta oficial (`#0D2C54`, `#00796B`, `#C62828`, `#BF360C`, `#F9A825`) y tipografía **Inter** (`google_fonts`).
-- Soporte de tema claro y oscuro (`ThemeMode.system`).
-- Pantalla de **selección de rol** (Conductor / Pasajero / Supervisor).
-- **Rol Conductor:**
-  - Turno asignado con unidad, ruta y horario.
-  - Validación de la unidad por **QR** (simulada).
-  - Botón de **Emergencia** que declara un caso **Critical**.
-  - Pantalla de confirmación de emergencia enviada.
-
-## Pendiente (70% restante)
-
-- Rol Pasajero: registro con DNI, mi viaje, alertas del bus, solicitud de pánico y seguimiento.
-- Rol Supervisor: monitoreo de flota, atención de emergencias, revisión de grupos y asignaciones.
-- Backend / API (datos actualmente simulados).
+Las pestañas **Alertas del bus** y **Mis solicitudes** pertenecen a otro integrante y por ahora son pantallas vacías (`EmptyState`) en sus propios archivos.
 
 ## Requisitos
 
 - Flutter SDK ≥ 3.4.0
-- Dart ≥ 3.4.0
+- Android SDK (la distribución es solo Android)
 
 ## Cómo ejecutarlo
 
-Este repositorio contiene el código Dart (`lib/`) y los archivos de configuración. Las carpetas de plataforma (`android/`, `ios/`, etc.) se generan localmente:
-
 ```bash
-# 1) Generar las carpetas de plataforma sobre este proyecto
-flutter create .
-
-# 2) Descargar dependencias
 flutter pub get
-
-# 3) Ejecutar en un emulador o dispositivo
-flutter run
+flutter run                       # usa el backend de producción por defecto
+flutter run --dart-define=SAFEBUS_API_URL=http://10.0.2.2:8080   # backend local desde el emulador
 ```
 
-## Estructura
+### Configuración por `--dart-define`
+
+| Variable | Valor por defecto | Uso |
+|---|---|---|
+| `SAFEBUS_API_URL` | `https://safebus-api-production-cb4d.up.railway.app` | URL base del backend |
+| `SAFEBUS_TERMS_VERSION` | `2026-10` | Versión de términos enviada al registrarse |
+
+## Arquitectura
+
+Arquitectura por features (`data` / `domain` / `ui`). Inyección con `AppScope` (`InheritedWidget`) y estado con `ChangeNotifier`; no se usa otro paquete de estado.
 
 ```
 lib/
-├── main.dart                  # Entry point + MaterialApp
-├── theme/                     # Paleta y tema (Material 3 + Inter)
-├── models/                    # Shift, Emergency, EmergencyIncident
-├── widgets/                   # Logo, chip de prioridad, cuerpo "pendiente"
+├── main.dart
+├── app/                       # AppDependencies + AppScope, SafeBusApp (AuthGate)
+├── core/
+│   ├── config/                # AppConfig (URL base, versión de términos)
+│   ├── network/               # ApiClient único, ApiException, mensajes en español
+│   ├── media/                 # Validación de imágenes y selector de fotos
+│   └── storage/               # SecureStore (flutter_secure_storage)
+├── theme/  widgets/           # Tema Material 3 claro/oscuro y widgets compartidos
 └── features/
-    ├── role_selection/        # Selección de rol
-    ├── driver/                # Rol Conductor (implementado)
-    ├── passenger/             # Rol Pasajero (pendiente)
-    └── supervisor/            # Rol Supervisor (pendiente)
+    ├── auth/                  # Registro, login, sesión, cuenta
+    ├── passenger/             # PassengerShell (barra de navegación con 4 pestañas)
+    ├── journey/               # Mi viaje
+    ├── bus_alerts/            # Alertas del bus (pendiente, otro integrante)
+    └── my_requests/           # Mis solicitudes (pendiente, otro integrante)
 ```
 
-## Pruebas y Calidad
+### Para quien integra las pestañas pendientes
 
-Para ejecutar la suite de pruebas automatizadas (unitarias y de widgets):
+- Obtén el cliente HTTP con `AppScope.of(context).api` (`ApiClient`): ya agrega el `Bearer`, aplica timeouts, soporta multipart (`postMultipart`) y bytes (`getBytes`), y traduce los errores del backend a mensajes en español (`ApiException.message`). Un 401 cierra la sesión automáticamente.
+- Reemplaza el contenido de `bus_alerts_screen.dart` o `my_requests_screen.dart`; el shell ya los monta.
+- No se registran tokens, DNI ni contraseñas en ningún log.
+
+## Sesión
+
+- El token se guarda en `flutter_secure_storage`. Al abrir la app se restaura y, si expiró o el backend responde 401, se vuelve al login con un aviso.
+- Solo se aceptan cuentas con rol `PASSENGER`.
+- `SessionController` expone ganchos (`addBeforeSignOutHook`, `addAfterSignInHook`) para que el viaje activo se termine o se encole al cerrar sesión.
+
+## Firma release y distribución (Firebase App Distribution, solo Android)
+
+Railway aloja únicamente el backend. La app se distribuye como APK subido **manualmente** desde la consola de Firebase App Distribution (no se usa el SDK de Firebase).
+
+- `applicationId` / `namespace`: `com.dreamteam.safebus.flutter`.
+- La firma release se lee de `android/keystore.properties`, que **no se versiona** (tampoco `*.jks`, `*.keystore` ni `google-services.json`).
+- Si falta `keystore.properties`, `flutter build apk --release` **falla con un mensaje claro**: el APK de distribución nunca se firma con la clave de debug.
+
+### 1. Generar el keystore (una sola vez)
 
 ```bash
+keytool -genkeypair -v \
+  -keystore android/safebus-release.jks \
+  -alias safebus-release \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`keytool` pedirá las contraseñas de forma interactiva. Guarda el `.jks` y las contraseñas en un lugar seguro: si se pierden no podrás publicar actualizaciones firmadas con la misma clave.
+
+### 2. Crear `android/keystore.properties`
+
+```bash
+cp android/keystore.properties.example android/keystore.properties
+```
+
+Edita el archivo y reemplaza los `CHANGE_ME_*` con tus contraseñas. `storeFile` es relativo a la carpeta `android/`.
+
+### 3. Generar el APK apuntando a Railway
+
+```bash
+flutter build apk --release \
+  --dart-define=SAFEBUS_API_URL=https://safebus-api-production-cb4d.up.railway.app
+```
+
+Resultado: `build/app/outputs/flutter-apk/app-release.apk`. Para comprobar la firma:
+
+```bash
+$ANDROID_HOME/build-tools/<version>/apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+```
+
+### 4. Subirlo a Firebase App Distribution
+
+1. Abre la consola de Firebase → proyecto → **App Distribution**.
+2. Selecciona la app Android registrada con el id `com.dreamteam.safebus.flutter`.
+3. En **Versiones**, arrastra `app-release.apk`.
+4. Añade testers o grupos, escribe las notas de la versión y pulsa **Distribuir**.
+
+Antes de cada subida incrementa `version:` (nombre+código) en `pubspec.yaml`.
+
+> iOS no se distribuye: el bundle id de `ios/` sigue siendo el de la plantilla.
+
+## Archivos sin uso tras quitar el selector de rol
+
+No se eliminaron (pertenecen a la versión anterior de 30%), pero la app de pasajero ya no los referencia:
+
+- `lib/features/role_selection/role_selection_screen.dart`
+- `lib/features/driver/*` (3 archivos)
+- `lib/features/supervisor/supervisor_placeholder_screen.dart`
+- `lib/models/emergency.dart`, `lib/models/shift.dart`
+- `lib/widgets/priority_chip.dart`
+- `lib/widgets/role_pending_body.dart` (solo lo usa el placeholder de supervisor)
+
+## Pruebas y calidad
+
+```bash
+flutter analyze
 flutter test
 ```
 
-Para ejecutar el análisis estático del código Dart:
-
-```bash
-dart analyze
-```
-
-```
-test/
-├── models/                    # Pruebas unitarias de modelos (Shift, Emergency)
-├── features/driver/           # Pruebas de widgets de DriverShiftScreen
-└── widget_test.dart           # Prueba de widget de selección de rol
-```
-
----
-
-Proyecto académico — DreamTeam · SafeBus.
+Las pruebas usan `MockClient` y `MemorySecureStore`; no llaman al backend real.
