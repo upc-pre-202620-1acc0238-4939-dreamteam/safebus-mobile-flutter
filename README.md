@@ -77,7 +77,6 @@ lib/
 - **Finalizar** envía `reason=MANUAL`. Si falla la red, el viaje sigue activo y se puede reintentar.
 - **Cerrar sesión** termina el viaje con `SIGN_OUT`; sin conexión el fin se encola (con la hora, el motivo y el resumen originales) en una lista por cuenta, y se envía cuando esa misma cuenta vuelve a iniciar sesión; el pendiente de una cuenta nunca pisa ni se envía con la sesión de otra. Un 403 `JOURNEY_ACCESS_DENIED` de su propia cuenta descarta el pendiente; un 401 no. Al cambiar de cuenta se limpia de memoria el viaje y se detiene el seguimiento de GPS; las operaciones en curso no continúan con la sesión nueva. Los datos de la versión anterior (claves sin dueño) no se leen ni se envían.
 - Dependencia del backend: `busId` y `shiftId` en la respuesta de `POST /api/v1/journeys` requieren la rama `feature/journey-bus-reference` de `safebus-api` desplegada. Sin ella la app funciona, pero `busId` queda nulo.
-- Limitación: al cambiar de cuenta en el mismo dispositivo tras una sesión expirada, el viaje local de la cuenta anterior solo se descarta cuando el backend responde 403 al finalizarlo.
 
 ## Solicitud de seguridad (US08)
 
