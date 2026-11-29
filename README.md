@@ -1,81 +1,45 @@
-# SafeBus Mobile — Flutter
+# SafeBus Mobile — Flutter (Pasajero)
 
-Aplicación móvil de **SafeBus** (startup **DreamTeam**), orientada a la seguridad en el transporte público. Esta es la versión en **Flutter** del proyecto mobile.
+Versión en **Flutter** de la aplicación **SafeBus** (startup **DreamTeam**), enfocada **exclusivamente en el rol del Pasajero**.
 
-> **Alcance de esta entrega: 30%.** Incluye toda la base del proyecto (tema, paleta y tipografía oficiales, navegación y selección de rol) y el **rol Conductor** completo. Los roles **Pasajero** y **Supervisor** quedan como pantallas marcadas "pendiente" y forman parte del 70% restante.
+## Flujo del pasajero
 
-## Características incluidas (30%)
+1. **Registro** del pasajero con nombre y DNI.
+2. **Mi viaje:** verificación del bus mediante QR (simulado) para iniciar el viaje.
+3. **Solicitud de pánico:** envío de un reporte con mensaje y evidencia (foto). Una solicitud aún no es una emergencia: se agrupa con otras del mismo bus antes de escalar.
+4. **Alertas del bus:** avisos relevantes de la ruta y la unidad.
+5. **Mis solicitudes:** seguimiento del estado de cada solicitud enviada.
 
-- Estructura del proyecto Flutter con arquitectura por features.
-- Tema **Material 3** con la paleta oficial (`#0D2C54`, `#00796B`, `#C62828`, `#BF360C`, `#F9A825`) y tipografía **Inter** (`google_fonts`).
-- Soporte de tema claro y oscuro (`ThemeMode.system`).
-- Pantalla de **selección de rol** (Conductor / Pasajero / Supervisor).
-- **Rol Conductor:**
-  - Turno asignado con unidad, ruta y horario.
-  - Validación de la unidad por **QR** (simulada).
-  - Botón de **Emergencia** que declara un caso **Critical**.
-  - Pantalla de confirmación de emergencia enviada.
+## Características
 
-## Pendiente (70% restante)
-
-- Rol Pasajero: registro con DNI, mi viaje, alertas del bus, solicitud de pánico y seguimiento.
-- Rol Supervisor: monitoreo de flota, atención de emergencias, revisión de grupos y asignaciones.
-- Backend / API (datos actualmente simulados).
-
-## Requisitos
-
-- Flutter SDK ≥ 3.4.0
-- Dart ≥ 3.4.0
-
-## Cómo ejecutarlo
-
-Este repositorio contiene el código Dart (`lib/`) y los archivos de configuración. Las carpetas de plataforma (`android/`, `ios/`, etc.) se generan localmente:
-
-```bash
-# 1) Generar las carpetas de plataforma sobre este proyecto
-flutter create .
-
-# 2) Descargar dependencias
-flutter pub get
-
-# 3) Ejecutar en un emulador o dispositivo
-flutter run
-```
+- Arquitectura por features (`lib/features/passenger`).
+- Tema **Material 3** con la paleta y tipografía oficiales de SafeBus.
+- Tema claro y oscuro (`ThemeMode.system`).
+- Navegación inferior: Mi viaje · Alertas · Solicitudes.
+- Datos y escaneo **simulados** (prototipo, sin backend).
 
 ## Estructura
 
 ```
 lib/
-├── main.dart                  # Entry point + MaterialApp
-├── theme/                     # Paleta y tema (Material 3 + Inter)
-├── models/                    # Shift, Emergency, EmergencyIncident
-├── widgets/                   # Logo, chip de prioridad, cuerpo "pendiente"
-└── features/
-    ├── role_selection/        # Selección de rol
-    ├── driver/                # Rol Conductor (implementado)
-    ├── passenger/             # Rol Pasajero (pendiente)
-    └── supervisor/            # Rol Supervisor (pendiente)
+├── main.dart                         # Entry point + MaterialApp
+├── theme/                            # Paleta y tema (Material 3 + Inter)
+├── models/
+│   └── passenger_request.dart        # Solicitud de pánico y su estado
+├── widgets/
+│   └── safebus_logo.dart             # Marca SafeBus
+└── features/passenger/
+    ├── passenger_register_screen.dart      # Registro (nombre + DNI)
+    ├── passenger_home_screen.dart          # Mi viaje / Alertas / Solicitudes
+    ├── passenger_scanner_screen.dart       # Verificación del bus por QR
+    └── passenger_panic_request_screen.dart # Formulario de solicitud de pánico
 ```
 
-## Pruebas y Calidad
-
-Para ejecutar la suite de pruebas automatizadas (unitarias y de widgets):
+## Cómo ejecutarlo
 
 ```bash
-flutter test
-```
-
-Para ejecutar el análisis estático del código Dart:
-
-```bash
-dart analyze
-```
-
-```
-test/
-├── models/                    # Pruebas unitarias de modelos (Shift, Emergency)
-├── features/driver/           # Pruebas de widgets de DriverShiftScreen
-└── widget_test.dart           # Prueba de widget de selección de rol
+flutter pub get
+flutter run
 ```
 
 ---
