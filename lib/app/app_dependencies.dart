@@ -10,6 +10,10 @@ import '../features/auth/data/auth_repository.dart';
 import '../features/auth/data/session_controller.dart';
 import '../features/journey/data/journey_controller.dart';
 import '../features/journey/data/journey_repository.dart';
+import '../features/panic_request/data/outbox_database.dart';
+import '../features/panic_request/data/panic_outbox.dart';
+import '../features/panic_request/data/panic_request_controller.dart';
+import '../features/panic_request/data/panic_request_repository.dart';
 
 /// Contenedor de dependencias de la app. [api] es el único cliente HTTP:
 /// el resto de las features (incluidas las de Mathias) lo reutilizan.
@@ -22,6 +26,7 @@ class AppDependencies {
     required this.photoPicker,
     required this.location,
     required this.journey,
+    required this.panicRequests,
   });
 
   factory AppDependencies.create({
@@ -30,6 +35,8 @@ class AppDependencies {
     SecureStore? store,
     PhotoPicker? photoPicker,
     LocationGateway? location,
+    PanicOutbox? outbox,
+    Duration? outboxRetryInterval = const Duration(seconds: 30),
   }) {
     final secureStore = store ?? FlutterSecureStore();
     late final SessionController session;
@@ -47,9 +54,17 @@ class AppDependencies {
       store: secureStore,
       location: locationGateway,
     );
+    final panicRequests = PanicRequestController(
+      repository: PanicRequestRepository(api),
+      outbox: outbox ?? OutboxDatabase.open(),
+      retryInterval: outboxRetryInterval,
+    );
+    // Las solicitudes pendientes se envían antes de terminar el viaje.
     session
+      ..addBeforeSignOutHook(panicRequests.retryQueued)
       ..addBeforeSignOutHook(journey.endForSignOut)
-      ..addAfterSignInHook(journey.onSessionStarted);
+      ..addAfterSignInHook(journey.onSessionStarted)
+      ..addAfterSignInHook(panicRequests.onSessionStarted);
     return AppDependencies(
       api: api,
       store: secureStore,
@@ -58,6 +73,7 @@ class AppDependencies {
       photoPicker: photoPicker ?? ImagePickerPhotoPicker(),
       location: locationGateway,
       journey: journey,
+      panicRequests: panicRequests,
     );
   }
 
@@ -68,6 +84,7 @@ class AppDependencies {
   final PhotoPicker photoPicker;
   final LocationGateway location;
   final JourneyController journey;
+  final PanicRequestController panicRequests;
 }
 
 class AppScope extends InheritedWidget {

@@ -77,6 +77,16 @@ lib/
 - Dependencia del backend: `busId` y `shiftId` en la respuesta de `POST /api/v1/journeys` requieren la rama `feature/journey-bus-reference` de `safebus-api` desplegada. Sin ella la app funciona, pero `busId` queda nulo.
 - Limitación: al cambiar de cuenta en el mismo dispositivo tras una sesión expirada, el viaje local de la cuenta anterior solo se descarta cuando el backend responde 403 al finalizarlo.
 
+## Solicitud de seguridad (US08)
+
+- En **Mi viaje**, con un viaje activo, el botón **Solicitar ayuda de seguridad** abre: redactar (mensaje de 1 a 500 caracteres + foto del incidente JPEG/PNG ≤ 5 MB, nunca la de registro) → **revisar** → enviar → resultado.
+- Llama a `POST /api/v1/passenger-requests` (multipart). El `id` (UUID) se genera una vez por solicitud y `activatedAt` se fija al confirmar el envío; ambos se conservan en cada reintento, por lo que el backend la trata como la misma solicitud (201 nueva / 200 reintento).
+- El resultado muestra el estado (`COUNTED`, `ATTACHED`, `LATE`), el estado del reporte y cuántos pasajeros lo solicitaron (de 3 necesarios). En `LATE` los campos del grupo llegan nulos y se muestran como «Sin reporte asociado» / «No aplica».
+- **Sin conexión**: antes de enviar, la solicitud se guarda en una base local (Drift/SQLite, tabla `outbox_requests`). Si el envío falla por red, tiempo agotado, error 5xx, 429 o sesión expirada (401), queda en cola y aparece en **Mi viaje** como pendiente. Se reintenta cada 30 s en primer plano, al iniciar o restaurar sesión, antes de cerrar sesión y con el botón **Reintentar**.
+- Un rechazo del backend (4xx distinto de 401/408/429) al enviar se muestra en pantalla para corregirlo; si ocurre al reintentar una solicitud ya en cola, queda marcada como no enviada con el motivo y el pasajero puede descartarla.
+- Limitaciones: la foto de las solicitudes en cola se guarda sin cifrar en la base SQLite local de la app; las solicitudes en cola no se borran al cerrar sesión (se envían con la siguiente sesión, y el backend las rechaza si el viaje no es de esa cuenta); el reintento automático solo corre con la app abierta.
+- Las pruebas de la cola usan `MemoryPanicOutbox` y `OutboxDatabase` con SQLite en memoria; no se ha probado contra el backend real.
+
 ## Firma release y distribución (Firebase App Distribution, solo Android)
 
 Railway aloja únicamente el backend. La app se distribuye como APK subido **manualmente** desde la consola de Firebase App Distribution (no se usa el SDK de Firebase).

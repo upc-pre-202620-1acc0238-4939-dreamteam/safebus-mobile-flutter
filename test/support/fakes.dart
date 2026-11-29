@@ -8,6 +8,7 @@ import 'package:safebus_mobile/core/location/location_gateway.dart';
 import 'package:safebus_mobile/core/media/image_validator.dart';
 import 'package:safebus_mobile/core/media/photo_picker.dart';
 import 'package:safebus_mobile/core/storage/secure_store.dart';
+import 'package:safebus_mobile/features/panic_request/data/panic_outbox.dart';
 
 final Uint8List jpegBytes =
     Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46]);
@@ -95,6 +96,7 @@ AppDependencies testDependencies(
   MemorySecureStore? store,
   PhotoPicker? photoPicker,
   LocationGateway? location,
+  PanicOutbox? outbox,
 }) {
   return AppDependencies.create(
     baseUrl: 'https://api.test',
@@ -102,5 +104,7 @@ AppDependencies testDependencies(
     store: store ?? MemorySecureStore(),
     photoPicker: photoPicker ?? FakePhotoPicker(),
     location: location ?? FakeLocationGateway(),
+    outbox: outbox ?? MemoryPanicOutbox(),
+    outboxRetryInterval: null,
   );
 }
