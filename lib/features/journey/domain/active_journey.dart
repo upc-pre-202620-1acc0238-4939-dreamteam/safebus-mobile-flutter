@@ -134,23 +134,31 @@ class PendingJourneyEnd {
   final DateTime endedAt;
   final SeparationSummary? summary;
 
-  factory PendingJourneyEnd.decode(String raw) {
-    final json = jsonDecode(raw) as Map<String, dynamic>;
-    return PendingJourneyEnd(
-      journeyId: (json['journeyId'] as num).toInt(),
-      reason: JourneyEndReason.fromWire(json['reason'] as String),
-      endedAt: DateTime.parse(json['endedAt'] as String),
-      summary: json['separationDistanceMeters'] == null
-          ? null
-          : SeparationSummary(
-              distanceMeters: (json['separationDistanceMeters'] as num).toInt(),
-              durationSeconds:
-                  (json['separationDurationSeconds'] as num).toInt(),
-            ),
-    );
-  }
+  factory PendingJourneyEnd.fromJson(Map<String, dynamic> json) =>
+      PendingJourneyEnd(
+        journeyId: (json['journeyId'] as num).toInt(),
+        reason: JourneyEndReason.fromWire(json['reason'] as String),
+        endedAt: DateTime.parse(json['endedAt'] as String),
+        summary: json['separationDistanceMeters'] == null
+            ? null
+            : SeparationSummary(
+                distanceMeters:
+                    (json['separationDistanceMeters'] as num).toInt(),
+                durationSeconds:
+                    (json['separationDurationSeconds'] as num).toInt(),
+              ),
+      );
 
-  String encode() => jsonEncode({
+  /// Lista de fines pendientes de una misma cuenta, más antiguos primero.
+  static List<PendingJourneyEnd> decodeList(String raw) =>
+      (jsonDecode(raw) as List<dynamic>)
+          .map((e) => PendingJourneyEnd.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+  static String encodeList(List<PendingJourneyEnd> ends) =>
+      jsonEncode(ends.map((e) => e.toJson()).toList());
+
+  Map<String, dynamic> toJson() => {
         'journeyId': journeyId,
         'reason': reason.wire,
         'endedAt': endedAt.toUtc().toIso8601String(),
@@ -158,7 +166,7 @@ class PendingJourneyEnd {
           'separationDistanceMeters': summary!.distanceMeters,
           'separationDurationSeconds': summary!.durationSeconds,
         },
-      });
+      };
 }
 
 /// Normaliza el código leído o escrito; devuelve `null` si está vacío.

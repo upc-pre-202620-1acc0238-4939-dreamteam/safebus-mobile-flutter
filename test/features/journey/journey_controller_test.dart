@@ -75,7 +75,7 @@ void main() {
     expect(j.busId, 7);
     expect(j.shiftId, 12);
     expect(j.companyValidated, isTrue);
-    expect(h.store.values[activeJourneyStorageKey], contains('"busId":7'));
+    expect(h.store.values[activeJourneyKey('1')], contains('"busId":7'));
     final body = jsonDecode(h.requests
         .firstWhere((r) => r.url.path == '/api/v1/journeys')
         .body) as Map<String, dynamic>;
@@ -102,7 +102,7 @@ void main() {
 
     expect(h.journey.current, isNull);
     expect(h.journey.error, isNotNull);
-    expect(h.store.values.containsKey(activeJourneyStorageKey), isFalse);
+    expect(h.store.values.containsKey(activeJourneyKey('1')), isFalse);
   });
 
   test('respuesta malformada se trata como error, sin viaje', () async {
@@ -139,11 +139,11 @@ void main() {
 
   test('un viaje guardado ilegible se descarta', () async {
     final store = MemorySecureStore()
-      ..values[activeJourneyStorageKey] = 'no-es-json';
+      ..values[activeJourneyKey('1')] = 'no-es-json';
     final h = Harness(store: store);
     await h.signIn();
     expect(h.journey.current, isNull);
-    expect(store.values.containsKey(activeJourneyStorageKey), isFalse);
+    expect(store.values.containsKey(activeJourneyKey('1')), isFalse);
   });
 
   test('finalizar manualmente envía MANUAL y limpia el viaje', () async {
@@ -154,7 +154,7 @@ void main() {
     expect(await h.journey.endManually(), isTrue);
 
     expect(h.journey.current, isNull);
-    expect(h.store.values.containsKey(activeJourneyStorageKey), isFalse);
+    expect(h.store.values.containsKey(activeJourneyKey('1')), isFalse);
     final end = h.endRequests().single;
     expect(end.url.path, '/api/v1/journeys/41/end');
     expect(jsonDecode(end.body), {'reason': 'MANUAL'});
@@ -169,7 +169,7 @@ void main() {
 
     expect(h.journey.hasActiveJourney, isTrue);
     expect(h.journey.error, isNotNull);
-    expect(h.store.values.containsKey(activeJourneyStorageKey), isTrue);
+    expect(h.store.values.containsKey(activeJourneyKey('1')), isTrue);
   });
 
   test('un 403 al finalizar descarta el viaje local', () async {
@@ -180,7 +180,7 @@ void main() {
     await h.journey.endManually();
 
     expect(h.journey.current, isNull);
-    expect(h.store.values.containsKey(activeJourneyStorageKey), isFalse);
+    expect(h.store.values.containsKey(activeJourneyKey('1')), isFalse);
   });
 
   test('cerrar sesión termina el viaje con SIGN_OUT', () async {
@@ -192,8 +192,8 @@ void main() {
 
     expect(jsonDecode(h.endRequests().single.body), {'reason': 'SIGN_OUT'});
     expect(h.journey.current, isNull);
-    expect(h.store.values.containsKey(pendingJourneyEndStorageKey), isFalse);
-    expect(h.store.values.containsKey(activeJourneyStorageKey), isFalse);
+    expect(h.store.values.containsKey(pendingJourneyEndKey('1')), isFalse);
+    expect(h.store.values.containsKey(activeJourneyKey('1')), isFalse);
     expect(h.store.values.containsKey('safebus.session'), isFalse);
   });
 
@@ -212,13 +212,13 @@ void main() {
     await h.deps.session.signOut();
 
     expect(h.journey.current, isNull);
-    expect(h.store.values.containsKey(pendingJourneyEndStorageKey), isTrue);
+    expect(h.store.values.containsKey(pendingJourneyEndKey('1')), isTrue);
     expect(h.store.values.containsKey('safebus.session'), isFalse);
 
     online = true;
     await h.signIn();
 
-    expect(h.store.values.containsKey(pendingJourneyEndStorageKey), isFalse);
+    expect(h.store.values.containsKey(pendingJourneyEndKey('1')), isFalse);
     final last = jsonDecode(h.endRequests().last.body) as Map<String, dynamic>;
     expect(last['reason'], 'SIGN_OUT');
     expect(last['endedAt'], isNotNull);
@@ -232,31 +232,35 @@ void main() {
 
     await h.signIn();
 
-    expect(h.store.values.containsKey(pendingJourneyEndStorageKey), isTrue);
+    expect(h.store.values.containsKey(pendingJourneyEndKey('1')), isTrue);
   });
 
   test('un fin pendiente de otro usuario (403) se descarta', () async {
     final store = MemorySecureStore()
-      ..values[pendingJourneyEndStorageKey] = PendingJourneyEnd(
-        journeyId: 99,
-        reason: JourneyEndReason.signOut,
-        endedAt: DateTime.utc(2026, 11, 28, 15),
-      ).encode();
+      ..values[pendingJourneyEndKey('1')] = PendingJourneyEnd.encodeList([
+        PendingJourneyEnd(
+          journeyId: 99,
+          reason: JourneyEndReason.signOut,
+          endedAt: DateTime.utc(2026, 11, 28, 15),
+        ),
+      ]);
     final h = Harness(
         onEnd: failWith(403, 'JOURNEY_ACCESS_DENIED'), store: store);
 
     await h.signIn();
 
-    expect(store.values.containsKey(pendingJourneyEndStorageKey), isFalse);
+    expect(store.values.containsKey(pendingJourneyEndKey('1')), isFalse);
   });
 
   test('INVALID_END_TIME reintenta sin endedAt', () async {
     final store = MemorySecureStore()
-      ..values[pendingJourneyEndStorageKey] = PendingJourneyEnd(
-        journeyId: 99,
-        reason: JourneyEndReason.signOut,
-        endedAt: DateTime.utc(2026, 11, 28, 15),
-      ).encode();
+      ..values[pendingJourneyEndKey('1')] = PendingJourneyEnd.encodeList([
+        PendingJourneyEnd(
+          journeyId: 99,
+          reason: JourneyEndReason.signOut,
+          endedAt: DateTime.utc(2026, 11, 28, 15),
+        ),
+      ]);
     var calls = 0;
     final h = Harness(
       store: store,
@@ -274,7 +278,7 @@ void main() {
         h.endRequests().map((r) => jsonDecode(r.body) as Map).toList();
     expect(bodies.first.containsKey('endedAt'), isTrue);
     expect(bodies.last.containsKey('endedAt'), isFalse);
-    expect(store.values.containsKey(pendingJourneyEndStorageKey), isFalse);
+    expect(store.values.containsKey(pendingJourneyEndKey('1')), isFalse);
   });
 
   test('normalizeBusQrCode recorta y rechaza vacíos', () {

@@ -181,7 +181,7 @@ void main() {
     final summary = json['summary'] as Map<String, dynamic>;
     expect(summary['separationDistanceMeters'], inInclusiveRange(200, 240));
     expect(summary['separationDurationSeconds'], 60);
-    expect(await h.store.read(activeJourneyStorageKey), isNull);
+    expect(await h.store.read(activeJourneyKey('1')), isNull);
   });
 
   test('si se vuelve a acercar antes de 60 s el viaje sigue activo', () async {
@@ -260,15 +260,15 @@ void main() {
       await h.step(10);
     }
     expect(h.journey.hasActiveJourney, isFalse);
-    final pending = PendingJourneyEnd.decode(
-        (await h.store.read(pendingJourneyEndStorageKey))!);
+    final pending = PendingJourneyEnd.decodeList(
+        (await h.store.read(pendingJourneyEndKey('1')))!).single;
     expect(pending.reason, JourneyEndReason.automaticSeparation);
     expect(pending.endedAt, start);
     expect(pending.summary!.durationSeconds, 60);
 
     online = true;
     await h.journey.flushPendingEnd();
-    expect(await h.store.read(pendingJourneyEndStorageKey), isNull);
+    expect(await h.store.read(pendingJourneyEndKey('1')), isNull);
     final retry = body(h.ends().last);
     expect(DateTime.parse(retry['endedAt'] as String), start);
     expect(retry['summary'], isNotNull);
@@ -309,7 +309,7 @@ void main() {
     online = true;
     await h.journey.start('QR-2');
     expect(h.ends(), hasLength(2));
-    expect(await h.store.read(pendingJourneyEndStorageKey), isNull);
+    expect(await h.store.read(pendingJourneyEndKey('1')), isNull);
     expect(h.journey.hasActiveJourney, isTrue);
   });
 
