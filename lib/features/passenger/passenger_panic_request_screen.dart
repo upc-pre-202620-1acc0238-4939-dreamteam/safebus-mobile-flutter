@@ -23,7 +23,7 @@ class PassengerPanicRequestScreen extends StatefulWidget {
 class _PassengerPanicRequestScreenState
     extends State<PassengerPanicRequestScreen> {
   final _message = TextEditingController();
-  bool _hasPhoto = true; // evidencia simulada adjunta por defecto
+  final bool _hasPhoto = true; // evidencia simulada adjunta por defecto
 
   @override
   void dispose() {
@@ -57,7 +57,7 @@ class _PassengerPanicRequestScreenState
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.pending.withOpacity(0.15),
+                color: AppColors.pending.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Row(
