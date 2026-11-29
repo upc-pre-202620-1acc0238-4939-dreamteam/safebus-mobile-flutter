@@ -50,7 +50,7 @@ class AppDependencies {
       baseUrl: baseUrl ?? AppConfig.apiBaseUrl,
       httpClient: httpClient,
       tokenProvider: () async => session.accessToken,
-      onUnauthorized: () => session.handleUnauthorized(),
+      onUnauthorized: (token) => session.handleUnauthorized(usedToken: token),
     );
     final auth = AuthRepository(api);
     session = SessionController(repository: auth, store: secureStore);
@@ -63,8 +63,10 @@ class AppDependencies {
     final panicRequests = PanicRequestController(
       repository: PanicRequestRepository(api),
       outbox: outbox ?? OutboxDatabase.open(),
+      ownerId: () => session.userId,
       retryInterval: outboxRetryInterval,
     );
+    session.addListener(panicRequests.onSessionChanged);
     final autoExit = AutoExitCoordinator(
       journey: journey,
       session: session,

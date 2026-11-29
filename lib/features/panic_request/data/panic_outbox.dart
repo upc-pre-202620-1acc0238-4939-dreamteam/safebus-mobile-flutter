@@ -23,40 +23,63 @@ class OutboxEntry {
       );
 }
 
+/// Cola local de solicitudes. Cada una pertenece a una cuenta ([ownerId], el
+/// id estable del usuario) y solo se lista, modifica o borra para ese dueño.
 abstract class PanicOutbox {
-  Future<void> add(PanicDraft draft);
+  Future<void> add(String ownerId, PanicDraft draft);
 
   /// Más antiguas primero.
-  Future<List<OutboxEntry>> all();
+  Future<List<OutboxEntry>> all(String ownerId);
 
-  Future<void> remove(String id);
-  Future<void> recordAttempt(String id);
-  Future<void> markRejected(String id, String reason);
+  Future<void> remove(String ownerId, String id);
+  Future<void> recordAttempt(String ownerId, String id);
+  Future<void> markRejected(String ownerId, String id, String reason);
 }
 
 class MemoryPanicOutbox implements PanicOutbox {
+  /// Entradas por id, con su dueño (`null` simula filas anteriores a la
+  /// versión con dueño).
   final Map<String, OutboxEntry> entries = {};
+  final Map<String, String?> owners = {};
+
+  /// Inserta una fila sin dueño, como las de la versión anterior.
+  void addLegacy(PanicDraft draft) {
+    entries[draft.id] = OutboxEntry(draft: draft);
+    owners[draft.id] = null;
+  }
+
+  bool _owns(String ownerId, String id) =>
+      entries.containsKey(id) && owners[id] == ownerId;
 
   @override
-  Future<void> add(PanicDraft draft) async =>
-      entries[draft.id] = OutboxEntry(draft: draft);
-
-  @override
-  Future<List<OutboxEntry>> all() async => entries.values.toList()
-    ..sort((a, b) => a.draft.activatedAt.compareTo(b.draft.activatedAt));
-
-  @override
-  Future<void> remove(String id) async => entries.remove(id);
-
-  @override
-  Future<void> recordAttempt(String id) async {
-    final entry = entries[id];
-    if (entry != null) entries[id] = entry.copyWith(attempts: entry.attempts + 1);
+  Future<void> add(String ownerId, PanicDraft draft) async {
+    if (entries.containsKey(draft.id) && owners[draft.id] != ownerId) return;
+    entries[draft.id] = OutboxEntry(draft: draft);
+    owners[draft.id] = ownerId;
   }
 
   @override
-  Future<void> markRejected(String id, String reason) async {
-    final entry = entries[id];
-    if (entry != null) entries[id] = entry.copyWith(rejection: reason);
+  Future<List<OutboxEntry>> all(String ownerId) async =>
+      entries.values.where((e) => owners[e.id] == ownerId).toList()
+        ..sort((a, b) => a.draft.activatedAt.compareTo(b.draft.activatedAt));
+
+  @override
+  Future<void> remove(String ownerId, String id) async {
+    if (!_owns(ownerId, id)) return;
+    entries.remove(id);
+    owners.remove(id);
+  }
+
+  @override
+  Future<void> recordAttempt(String ownerId, String id) async {
+    if (!_owns(ownerId, id)) return;
+    final entry = entries[id]!;
+    entries[id] = entry.copyWith(attempts: entry.attempts + 1);
+  }
+
+  @override
+  Future<void> markRejected(String ownerId, String id, String reason) async {
+    if (!_owns(ownerId, id)) return;
+    entries[id] = entries[id]!.copyWith(rejection: reason);
   }
 }

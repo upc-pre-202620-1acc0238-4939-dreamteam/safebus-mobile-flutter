@@ -14,7 +14,7 @@ import '../../support/fakes.dart';
 ApiClient clientFor(
   Future<http.Response> Function(http.Request) handler, {
   String? token = 'abc123',
-  FutureOr<void> Function()? onUnauthorized,
+  FutureOr<void> Function(String? usedToken)? onUnauthorized,
   Duration timeout = const Duration(seconds: 5),
 }) =>
     ApiClient(
@@ -77,7 +77,7 @@ void main() {
       var calls = 0;
       final api = clientFor(
         (_) async => jsonResponse(401, {'code': 'INVALID_CREDENTIALS'}),
-        onUnauthorized: () => calls++,
+        onUnauthorized: (_) => calls++,
       );
       await expectLater(api.getJson('/x'), throwsA(isA<ApiException>()));
       expect(calls, 1);
