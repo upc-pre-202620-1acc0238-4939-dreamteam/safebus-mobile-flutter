@@ -31,7 +31,7 @@ Future<MemoryPanicOutbox> pumpJourney(
 }) async {
   final store = MemorySecureStore();
   store.values[sessionStorageKey] = Session(
-    accessToken: 'jwt-token',
+    accessToken: testJwt,
     role: 'PASSENGER',
     expiresAt: DateTime.now().toUtc().add(const Duration(hours: 5)),
   ).encode();

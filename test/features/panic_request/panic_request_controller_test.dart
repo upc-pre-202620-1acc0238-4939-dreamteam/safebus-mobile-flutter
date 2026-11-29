@@ -72,7 +72,7 @@ void main() {
     expect(outcome, isA<SubmitSent>());
     final post = h.panicPosts.single;
     expect(post.headers['content-type'], startsWith('multipart/'));
-    expect(post.headers['Authorization'], 'Bearer jwt-token');
+    expect(post.headers['Authorization'], 'Bearer $testJwt');
     final body = utf8.decode(post.bodyBytes, allowMalformed: true);
     expect(body, contains('req-1'));
     expect(body, contains('2026-11-28T14:00:00.123Z'));
@@ -177,8 +177,8 @@ void main() {
 
   test('retryQueued se detiene al primer fallo de conexión', () async {
     final h = await signedIn((_) async => throw http.ClientException('x'));
-    await h.outbox.add(draft(id: 'a'));
-    await h.outbox.add(PanicDraft(
+    await h.outbox.add('1', draft(id: 'a'));
+    await h.outbox.add('1', PanicDraft(
       id: 'b',
       journeyId: 41,
       message: 'otra',
@@ -192,7 +192,7 @@ void main() {
 
   test('onSessionStarted envía las pendientes guardadas', () async {
     final h = await signedIn((_) async => jsonResponse(201, resultBody()));
-    await h.outbox.add(draft());
+    await h.outbox.add('1', draft());
     await h.controller.onSessionStarted();
     expect(h.outbox.entries, isEmpty);
   });
@@ -200,12 +200,12 @@ void main() {
   test('se registra en el gancho de inicio de sesión', () async {
     final store = MemorySecureStore();
     store.values[sessionStorageKey] = Session(
-      accessToken: 'jwt-token',
+      accessToken: testJwt,
       role: 'PASSENGER',
       expiresAt: DateTime.now().toUtc().add(const Duration(hours: 5)),
     ).encode();
     final outbox = MemoryPanicOutbox();
-    await outbox.add(draft());
+    await outbox.add('1', draft());
     final deps = testDependencies(
         (_) async => jsonResponse(201, resultBody()),
         store: store,

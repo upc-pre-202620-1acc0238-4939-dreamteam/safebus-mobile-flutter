@@ -22,9 +22,9 @@ void main() {
 
   test('conserva id, mensaje, foto y activatedAt exactos', () async {
     final at = DateTime.utc(2026, 11, 28, 14, 0, 0, 123);
-    await db.add(draft('r1', at));
+    await db.add('1', draft('r1', at));
 
-    final entry = (await db.all()).single;
+    final entry = (await db.all('1')).single;
     expect(entry.id, 'r1');
     expect(entry.draft.journeyId, 41);
     expect(entry.draft.message, 'Hay una pelea');
@@ -37,29 +37,29 @@ void main() {
   });
 
   test('ordena de la más antigua a la más reciente', () async {
-    await db.add(draft('nueva', DateTime.utc(2026, 11, 28, 15)));
-    await db.add(draft('vieja', DateTime.utc(2026, 11, 28, 14)));
-    expect((await db.all()).map((e) => e.id), ['vieja', 'nueva']);
+    await db.add('1', draft('nueva', DateTime.utc(2026, 11, 28, 15)));
+    await db.add('1', draft('vieja', DateTime.utc(2026, 11, 28, 14)));
+    expect((await db.all('1')).map((e) => e.id), ['vieja', 'nueva']);
   });
 
   test('cuenta intentos, marca rechazo y elimina', () async {
-    await db.add(draft('r1', DateTime.utc(2026, 11, 28, 14)));
-    await db.recordAttempt('r1');
-    await db.recordAttempt('r1');
-    await db.markRejected('r1', 'No se pudo');
+    await db.add('1', draft('r1', DateTime.utc(2026, 11, 28, 14)));
+    await db.recordAttempt('1', 'r1');
+    await db.recordAttempt('1', 'r1');
+    await db.markRejected('1', 'r1', 'No se pudo');
 
-    final entry = (await db.all()).single;
+    final entry = (await db.all('1')).single;
     expect(entry.attempts, 2);
     expect(entry.rejection, 'No se pudo');
 
-    await db.remove('r1');
-    expect(await db.all(), isEmpty);
+    await db.remove('1', 'r1');
+    expect(await db.all('1'), isEmpty);
   });
 
   test('guardar dos veces el mismo id no duplica', () async {
     final at = DateTime.utc(2026, 11, 28, 14);
-    await db.add(draft('r1', at));
-    await db.add(draft('r1', at));
-    expect(await db.all(), hasLength(1));
+    await db.add('1', draft('r1', at));
+    await db.add('1', draft('r1', at));
+    expect(await db.all('1'), hasLength(1));
   });
 }

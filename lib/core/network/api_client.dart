@@ -66,8 +66,9 @@ class ApiClient {
   /// Devuelve el token vigente; se consulta en cada petición autenticada.
   final TokenProvider? tokenProvider;
 
-  /// Se invoca cuando una petición con token recibe 401 (sesión expirada).
-  final FutureOr<void> Function()? onUnauthorized;
+  /// Se invoca cuando una petición con token recibe 401 (sesión expirada),
+  /// con el token que esa petición usó.
+  final FutureOr<void> Function(String? usedToken)? onUnauthorized;
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = baseUrl.endsWith('/')
@@ -103,6 +104,7 @@ class ApiClient {
     final headers = await _headers(auth: auth);
     final response = await _run(
       auth: auth,
+      headers: headers,
       limit: timeout,
       request: () => _http.get(_uri(path, query), headers: headers),
     );
@@ -118,6 +120,7 @@ class ApiClient {
     final encoded = body == null ? null : jsonEncode(body);
     final response = await _run(
       auth: auth,
+      headers: headers,
       limit: timeout,
       request: () => _http.post(_uri(path), headers: headers, body: encoded),
     );
@@ -133,6 +136,7 @@ class ApiClient {
     final headers = await _headers(auth: auth);
     final response = await _run(
       auth: auth,
+      headers: headers,
       limit: uploadTimeout,
       request: () async {
         final request = http.MultipartRequest('POST', _uri(path))
@@ -161,6 +165,7 @@ class ApiClient {
     final headers = await _headers(auth: auth);
     final response = await _run(
       auth: auth,
+      headers: headers,
       limit: uploadTimeout,
       request: () => _http.get(_uri(path, query), headers: headers),
     );
@@ -171,6 +176,7 @@ class ApiClient {
   Future<http.Response> _run({
     required bool auth,
     required Duration limit,
+    required Map<String, String> headers,
     required Future<http.Response> Function() request,
   }) async {
     final http.Response response;
@@ -186,7 +192,8 @@ class ApiClient {
       throw ApiException.network();
     }
     if (response.statusCode == 401 && auth) {
-      await onUnauthorized?.call();
+      final authorization = headers['Authorization'];
+      await onUnauthorized?.call(authorization?.substring('Bearer '.length));
     }
     return response;
   }

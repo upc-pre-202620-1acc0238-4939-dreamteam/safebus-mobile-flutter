@@ -85,13 +85,22 @@ http.Response jsonResponse(int status, Object? body) => http.Response(
       headers: {'content-type': 'application/json'},
     );
 
+/// JWT sin firma válida, solo con el payload que la app lee (`sub`).
+String fakeJwt(String sub) {
+  String part(Object json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  return '${part({'alg': 'HS256'})}.${part({'sub': sub, 'role': 'PASSENGER'})}.sig';
+}
+
+final String testJwt = fakeJwt('1');
+
 Map<String, dynamic> signInBody({
   String role = 'PASSENGER',
-  String token = 'jwt-token',
+  String? token,
   String? expiresAt,
 }) =>
     {
-      'accessToken': token,
+      'accessToken': token ?? testJwt,
       'tokenType': 'Bearer',
       'role': role,
       'expiresAt': expiresAt ??

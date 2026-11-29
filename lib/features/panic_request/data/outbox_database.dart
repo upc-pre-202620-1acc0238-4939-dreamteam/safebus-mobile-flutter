@@ -9,6 +9,10 @@ part 'outbox_database.g.dart';
 
 class OutboxRequests extends Table {
   TextColumn get id => text()();
+
+  /// Id estable de la cuenta (claim `sub` del JWT). Nulo en filas de la
+  /// versión 1: no se listan ni se envían.
+  TextColumn get ownerId => text().nullable()();
   IntColumn get journeyId => integer()();
   TextColumn get message => text()();
 
@@ -34,42 +38,71 @@ class OutboxDatabase extends _$OutboxDatabase implements PanicOutbox {
       OutboxDatabase(driftDatabase(name: 'safebus_outbox'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
-  Future<void> add(PanicDraft draft) =>
-      into(outboxRequests).insertOnConflictUpdate(OutboxRequestsCompanion.insert(
-        id: draft.id,
-        journeyId: draft.journeyId,
-        message: draft.message,
-        activatedAt: draft.activatedAt.toUtc().toIso8601String(),
-        photoBytes: draft.photo.bytes,
-        photoContentType: draft.photo.contentType,
-        photoFilename: draft.photo.filename,
-      ));
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(outboxRequests, outboxRequests.ownerId);
+          }
+        },
+      );
 
   @override
-  Future<List<OutboxEntry>> all() async {
+  Future<void> add(String ownerId, PanicDraft draft) =>
+      into(outboxRequests).insert(
+        OutboxRequestsCompanion.insert(
+          id: draft.id,
+          ownerId: Value(ownerId),
+          journeyId: draft.journeyId,
+          message: draft.message,
+          activatedAt: draft.activatedAt.toUtc().toIso8601String(),
+          photoBytes: draft.photo.bytes,
+          photoContentType: draft.photo.contentType,
+          photoFilename: draft.photo.filename,
+        ),
+        onConflict: DoUpdate(
+          (old) => OutboxRequestsCompanion.custom(
+            journeyId: Variable.withInt(draft.journeyId),
+            message: Variable.withString(draft.message),
+            activatedAt: Variable.withString(
+                draft.activatedAt.toUtc().toIso8601String()),
+            photoBytes: Variable.withBlob(draft.photo.bytes),
+            photoContentType: Variable.withString(draft.photo.contentType),
+            photoFilename: Variable.withString(draft.photo.filename),
+          ),
+          where: (old) => old.ownerId.equals(ownerId),
+        ),
+      );
+
+  @override
+  Future<List<OutboxEntry>> all(String ownerId) async {
     final rows = await (select(outboxRequests)
+          ..where((t) => t.ownerId.equals(ownerId))
           ..orderBy([(t) => OrderingTerm.asc(t.activatedAt)]))
         .get();
     return rows.map(_toEntry).toList();
   }
 
   @override
-  Future<void> remove(String id) =>
-      (delete(outboxRequests)..where((t) => t.id.equals(id))).go();
+  Future<void> remove(String ownerId, String id) => (delete(outboxRequests)
+        ..where((t) => t.id.equals(id) & t.ownerId.equals(ownerId)))
+      .go();
 
   @override
-  Future<void> recordAttempt(String id) => customUpdate(
-        'UPDATE outbox_requests SET attempts = attempts + 1 WHERE id = ?',
-        variables: [Variable.withString(id)],
+  Future<void> recordAttempt(String ownerId, String id) => customUpdate(
+        'UPDATE outbox_requests SET attempts = attempts + 1 '
+        'WHERE id = ? AND owner_id = ?',
+        variables: [Variable.withString(id), Variable.withString(ownerId)],
         updates: {outboxRequests},
       );
 
   @override
-  Future<void> markRejected(String id, String reason) =>
-      (update(outboxRequests)..where((t) => t.id.equals(id)))
+  Future<void> markRejected(String ownerId, String id, String reason) =>
+      (update(outboxRequests)
+            ..where((t) => t.id.equals(id) & t.ownerId.equals(ownerId)))
           .write(OutboxRequestsCompanion(rejection: Value(reason)));
 
   OutboxEntry _toEntry(OutboxRequest row) => OutboxEntry(

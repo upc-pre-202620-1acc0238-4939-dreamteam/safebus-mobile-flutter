@@ -45,6 +45,9 @@ class SessionController extends ChangeNotifier {
   SessionStatus get status => _status;
   String? get accessToken => _session?.accessToken;
 
+  /// Identificador estable de la cuenta con sesión activa (claim `sub`).
+  String? get userId => _session?.userId;
+
   /// Aviso para mostrar en el login (p. ej. sesión expirada). Se consume una
   /// vez con [clearNotice].
   String? get notice => _notice;
@@ -86,8 +89,7 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> signIn({required String dni, required String password}) async {
-    final session =
-        await _repository.signIn(loginId: dni, password: password);
+    final session = await _repository.signIn(loginId: dni, password: password);
     await _store.write(sessionStorageKey, session.encode());
     _session = session;
     _notice = null;
@@ -128,11 +130,13 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Llamado por el cliente HTTP cuando una petición autenticada recibe 401.
-  Future<void> handleUnauthorized() async {
+  /// Si [usedToken] ya no es el de la sesión vigente (la petición era de otra
+  /// cuenta), se ignora para no cerrar la sesión actual.
+  Future<void> handleUnauthorized({String? usedToken}) async {
     if (_status != SessionStatus.authenticated || _signingOut) return;
+    if (usedToken != null && usedToken != _session?.accessToken) return;
     await _store.delete(sessionStorageKey);
-    _setUnauthenticated(
-        notice: 'Tu sesión expiró. Inicia sesión nuevamente.');
+    _setUnauthenticated(notice: 'Tu sesión expiró. Inicia sesión nuevamente.');
   }
 
   void clearNotice() => _notice = null;

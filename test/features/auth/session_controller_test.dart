@@ -18,8 +18,8 @@ void main() {
         store: store);
     await deps.session.signIn(dni: '12345678', password: 'secreto123');
     expect(deps.session.status, SessionStatus.authenticated);
-    expect(deps.session.accessToken, 'jwt-token');
-    expect(store.values[sessionStorageKey], contains('jwt-token'));
+    expect(deps.session.accessToken, testJwt);
+    expect(store.values[sessionStorageKey], contains(testJwt));
   });
 
   test('rechaza roles distintos de PASSENGER y no guarda nada', () async {
@@ -56,7 +56,7 @@ void main() {
         store: store);
     await reopened.session.restore();
     expect(reopened.session.status, SessionStatus.authenticated);
-    expect(reopened.session.accessToken, 'jwt-token');
+    expect(reopened.session.accessToken, testJwt);
   });
 
   test('restore descarta una sesión expirada con aviso', () async {

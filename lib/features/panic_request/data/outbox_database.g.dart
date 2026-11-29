@@ -14,6 +14,12 @@ class $OutboxRequestsTable extends OutboxRequests
   late final GeneratedColumn<String> id = GeneratedColumn<String>(
       'id', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _ownerIdMeta =
+      const VerificationMeta('ownerId');
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+      'owner_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _journeyIdMeta =
       const VerificationMeta('journeyId');
   @override
@@ -67,6 +73,7 @@ class $OutboxRequestsTable extends OutboxRequests
   @override
   List<GeneratedColumn> get $columns => [
         id,
+        ownerId,
         journeyId,
         message,
         activatedAt,
@@ -90,6 +97,10 @@ class $OutboxRequestsTable extends OutboxRequests
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('owner_id')) {
+      context.handle(_ownerIdMeta,
+          ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta));
     }
     if (data.containsKey('journey_id')) {
       context.handle(_journeyIdMeta,
@@ -154,6 +165,8 @@ class $OutboxRequestsTable extends OutboxRequests
     return OutboxRequest(
       id: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      ownerId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}owner_id']),
       journeyId: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}journey_id'])!,
       message: attachedDatabase.typeMapping
@@ -181,6 +194,10 @@ class $OutboxRequestsTable extends OutboxRequests
 
 class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   final String id;
+
+  /// Id estable de la cuenta (claim `sub` del JWT). Nulo en filas de la
+  /// versión 1: no se listan ni se envían.
+  final String? ownerId;
   final int journeyId;
   final String message;
 
@@ -194,6 +211,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   final String? rejection;
   const OutboxRequest(
       {required this.id,
+      this.ownerId,
       required this.journeyId,
       required this.message,
       required this.activatedAt,
@@ -206,6 +224,9 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    if (!nullToAbsent || ownerId != null) {
+      map['owner_id'] = Variable<String>(ownerId);
+    }
     map['journey_id'] = Variable<int>(journeyId);
     map['message'] = Variable<String>(message);
     map['activated_at'] = Variable<String>(activatedAt);
@@ -222,6 +243,9 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   OutboxRequestsCompanion toCompanion(bool nullToAbsent) {
     return OutboxRequestsCompanion(
       id: Value(id),
+      ownerId: ownerId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownerId),
       journeyId: Value(journeyId),
       message: Value(message),
       activatedAt: Value(activatedAt),
@@ -240,6 +264,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return OutboxRequest(
       id: serializer.fromJson<String>(json['id']),
+      ownerId: serializer.fromJson<String?>(json['ownerId']),
       journeyId: serializer.fromJson<int>(json['journeyId']),
       message: serializer.fromJson<String>(json['message']),
       activatedAt: serializer.fromJson<String>(json['activatedAt']),
@@ -255,6 +280,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'ownerId': serializer.toJson<String?>(ownerId),
       'journeyId': serializer.toJson<int>(journeyId),
       'message': serializer.toJson<String>(message),
       'activatedAt': serializer.toJson<String>(activatedAt),
@@ -268,6 +294,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
 
   OutboxRequest copyWith(
           {String? id,
+          Value<String?> ownerId = const Value.absent(),
           int? journeyId,
           String? message,
           String? activatedAt,
@@ -278,6 +305,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
           Value<String?> rejection = const Value.absent()}) =>
       OutboxRequest(
         id: id ?? this.id,
+        ownerId: ownerId.present ? ownerId.value : this.ownerId,
         journeyId: journeyId ?? this.journeyId,
         message: message ?? this.message,
         activatedAt: activatedAt ?? this.activatedAt,
@@ -290,6 +318,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   OutboxRequest copyWithCompanion(OutboxRequestsCompanion data) {
     return OutboxRequest(
       id: data.id.present ? data.id.value : this.id,
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
       journeyId: data.journeyId.present ? data.journeyId.value : this.journeyId,
       message: data.message.present ? data.message.value : this.message,
       activatedAt:
@@ -311,6 +340,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   String toString() {
     return (StringBuffer('OutboxRequest(')
           ..write('id: $id, ')
+          ..write('ownerId: $ownerId, ')
           ..write('journeyId: $journeyId, ')
           ..write('message: $message, ')
           ..write('activatedAt: $activatedAt, ')
@@ -326,6 +356,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
   @override
   int get hashCode => Object.hash(
       id,
+      ownerId,
       journeyId,
       message,
       activatedAt,
@@ -339,6 +370,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
       identical(this, other) ||
       (other is OutboxRequest &&
           other.id == this.id &&
+          other.ownerId == this.ownerId &&
           other.journeyId == this.journeyId &&
           other.message == this.message &&
           other.activatedAt == this.activatedAt &&
@@ -351,6 +383,7 @@ class OutboxRequest extends DataClass implements Insertable<OutboxRequest> {
 
 class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
   final Value<String> id;
+  final Value<String?> ownerId;
   final Value<int> journeyId;
   final Value<String> message;
   final Value<String> activatedAt;
@@ -362,6 +395,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
   final Value<int> rowid;
   const OutboxRequestsCompanion({
     this.id = const Value.absent(),
+    this.ownerId = const Value.absent(),
     this.journeyId = const Value.absent(),
     this.message = const Value.absent(),
     this.activatedAt = const Value.absent(),
@@ -374,6 +408,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
   });
   OutboxRequestsCompanion.insert({
     required String id,
+    this.ownerId = const Value.absent(),
     required int journeyId,
     required String message,
     required String activatedAt,
@@ -392,6 +427,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
         photoFilename = Value(photoFilename);
   static Insertable<OutboxRequest> custom({
     Expression<String>? id,
+    Expression<String>? ownerId,
     Expression<int>? journeyId,
     Expression<String>? message,
     Expression<String>? activatedAt,
@@ -404,6 +440,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (ownerId != null) 'owner_id': ownerId,
       if (journeyId != null) 'journey_id': journeyId,
       if (message != null) 'message': message,
       if (activatedAt != null) 'activated_at': activatedAt,
@@ -418,6 +455,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
 
   OutboxRequestsCompanion copyWith(
       {Value<String>? id,
+      Value<String?>? ownerId,
       Value<int>? journeyId,
       Value<String>? message,
       Value<String>? activatedAt,
@@ -429,6 +467,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
       Value<int>? rowid}) {
     return OutboxRequestsCompanion(
       id: id ?? this.id,
+      ownerId: ownerId ?? this.ownerId,
       journeyId: journeyId ?? this.journeyId,
       message: message ?? this.message,
       activatedAt: activatedAt ?? this.activatedAt,
@@ -446,6 +485,9 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
     }
     if (journeyId.present) {
       map['journey_id'] = Variable<int>(journeyId.value);
@@ -481,6 +523,7 @@ class OutboxRequestsCompanion extends UpdateCompanion<OutboxRequest> {
   String toString() {
     return (StringBuffer('OutboxRequestsCompanion(')
           ..write('id: $id, ')
+          ..write('ownerId: $ownerId, ')
           ..write('journeyId: $journeyId, ')
           ..write('message: $message, ')
           ..write('activatedAt: $activatedAt, ')
@@ -509,6 +552,7 @@ abstract class _$OutboxDatabase extends GeneratedDatabase {
 typedef $$OutboxRequestsTableCreateCompanionBuilder = OutboxRequestsCompanion
     Function({
   required String id,
+  Value<String?> ownerId,
   required int journeyId,
   required String message,
   required String activatedAt,
@@ -522,6 +566,7 @@ typedef $$OutboxRequestsTableCreateCompanionBuilder = OutboxRequestsCompanion
 typedef $$OutboxRequestsTableUpdateCompanionBuilder = OutboxRequestsCompanion
     Function({
   Value<String> id,
+  Value<String?> ownerId,
   Value<int> journeyId,
   Value<String> message,
   Value<String> activatedAt,
@@ -544,6 +589,9 @@ class $$OutboxRequestsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
       column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get ownerId => $composableBuilder(
+      column: $table.ownerId, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get journeyId => $composableBuilder(
       column: $table.journeyId, builder: (column) => ColumnFilters(column));
@@ -583,6 +631,9 @@ class $$OutboxRequestsTableOrderingComposer
   ColumnOrderings<String> get id => $composableBuilder(
       column: $table.id, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get ownerId => $composableBuilder(
+      column: $table.ownerId, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get journeyId => $composableBuilder(
       column: $table.journeyId, builder: (column) => ColumnOrderings(column));
 
@@ -621,6 +672,9 @@ class $$OutboxRequestsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerId =>
+      $composableBuilder(column: $table.ownerId, builder: (column) => column);
 
   GeneratedColumn<int> get journeyId =>
       $composableBuilder(column: $table.journeyId, builder: (column) => column);
@@ -675,6 +729,7 @@ class $$OutboxRequestsTableTableManager extends RootTableManager<
               $$OutboxRequestsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback: ({
             Value<String> id = const Value.absent(),
+            Value<String?> ownerId = const Value.absent(),
             Value<int> journeyId = const Value.absent(),
             Value<String> message = const Value.absent(),
             Value<String> activatedAt = const Value.absent(),
@@ -687,6 +742,7 @@ class $$OutboxRequestsTableTableManager extends RootTableManager<
           }) =>
               OutboxRequestsCompanion(
             id: id,
+            ownerId: ownerId,
             journeyId: journeyId,
             message: message,
             activatedAt: activatedAt,
@@ -699,6 +755,7 @@ class $$OutboxRequestsTableTableManager extends RootTableManager<
           ),
           createCompanionCallback: ({
             required String id,
+            Value<String?> ownerId = const Value.absent(),
             required int journeyId,
             required String message,
             required String activatedAt,
@@ -711,6 +768,7 @@ class $$OutboxRequestsTableTableManager extends RootTableManager<
           }) =>
               OutboxRequestsCompanion.insert(
             id: id,
+            ownerId: ownerId,
             journeyId: journeyId,
             message: message,
             activatedAt: activatedAt,
