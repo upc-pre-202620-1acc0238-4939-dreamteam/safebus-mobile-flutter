@@ -14,7 +14,10 @@ import 'bus_safety_history.dart';
 /// unidad del viaje activo. Implementada por Mathias, con el diseño del
 /// prototipo nativo.
 class BusAlertsScreen extends StatefulWidget {
-  const BusAlertsScreen({super.key});
+  const BusAlertsScreen({super.key, this.active = true});
+
+  /// Solo consulta la API mientras la pestaña está a la vista.
+  final bool active;
 
   @override
   State<BusAlertsScreen> createState() => _BusAlertsScreenState();
@@ -24,7 +27,7 @@ class _BusAlertsScreenState extends State<BusAlertsScreen> {
   JourneyController? _journey;
   BusAlertsRepository? _repo;
 
-  int? _busId;
+  int? _loadedJourneyId;
   Future<BusSafetyHistory>? _future;
   int _tab = 0; // 0 = Todas, 1 = En curso, 2 = Finalizadas
 
@@ -42,6 +45,12 @@ class _BusAlertsScreenState extends State<BusAlertsScreen> {
   }
 
   @override
+  void didUpdateWidget(BusAlertsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _applyCurrent();
+  }
+
+  @override
   void dispose() {
     _journey?.removeListener(_syncWithSetState);
     super.dispose();
@@ -53,13 +62,15 @@ class _BusAlertsScreenState extends State<BusAlertsScreen> {
   }
 
   void _applyCurrent() {
+    if (!widget.active) return;
     final current = _journey?.current;
     final busId = current?.busId;
-    if (busId != _busId) {
-      _busId = busId;
+    final journeyId = busId == null ? null : current!.journeyId;
+    if (journeyId != _loadedJourneyId) {
+      _loadedJourneyId = journeyId;
       _future = busId == null
           ? null
-          : _repo!.history(busId, shiftId: current?.shiftId);
+          : _repo!.history(busId, shiftId: current!.shiftId);
     }
   }
 
@@ -67,7 +78,9 @@ class _BusAlertsScreenState extends State<BusAlertsScreen> {
     final current = _journey?.current;
     final busId = current?.busId;
     if (busId == null) return;
-    setState(() => _future = _repo!.history(busId, shiftId: current?.shiftId));
+    setState(() {
+      _future = _repo!.history(busId, shiftId: current?.shiftId);
+    });
     await _future;
   }
 

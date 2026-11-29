@@ -36,7 +36,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() => _future = _repo!.list());
+    setState(() {
+      _future = _repo!.list();
+    });
     await _future;
   }
 

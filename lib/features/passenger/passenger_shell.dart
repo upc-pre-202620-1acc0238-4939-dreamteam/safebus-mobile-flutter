@@ -17,20 +17,33 @@ class PassengerShell extends StatefulWidget {
 class _PassengerShellState extends State<PassengerShell> {
   int _index = 0;
 
-  static const _tabs = <Widget>[
-    JourneyScreen(),
-    BusAlertsScreen(),
-    MyRequestsScreen(),
-    AccountScreen(),
-  ];
+  // Una pestaña se construye al abrirla por primera vez: así no consulta la
+  // API (alertas, solicitudes) mientras el usuario está en otra.
+  final _visited = <int>{0};
+
+  Widget _tab(int i) {
+    if (!_visited.contains(i)) return const SizedBox.shrink();
+    return switch (i) {
+      0 => const JourneyScreen(),
+      1 => BusAlertsScreen(active: _index == 1),
+      2 => const MyRequestsScreen(),
+      _ => const AccountScreen(),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: _tabs),
+      body: IndexedStack(
+        index: _index,
+        children: [for (var i = 0; i < 4; i++) _tab(i)],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) => setState(() {
+          _index = i;
+          _visited.add(i);
+        }),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.route_outlined),
