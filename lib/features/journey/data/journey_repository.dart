@@ -22,15 +22,23 @@ class JourneyRepository {
   }
 
   /// `POST /api/v1/journeys/{id}/end`. [endedAt] solo se envía cuando se
-  /// reintenta un fin que quedó pendiente, para conservar la hora original.
+  /// reintenta un fin que quedó pendiente o en el fin automático, para
+  /// conservar la hora original. [summary] solo es válido con
+  /// `AUTOMATIC_SEPARATION`.
   Future<void> end(
     int journeyId,
     JourneyEndReason reason, {
     DateTime? endedAt,
+    SeparationSummary? summary,
   }) async {
     await _api.postJson('/api/v1/journeys/$journeyId/end', body: {
       'reason': reason.wire,
       if (endedAt != null) 'endedAt': endedAt.toUtc().toIso8601String(),
+      if (summary != null)
+        'summary': {
+          'separationDistanceMeters': summary.distanceMeters,
+          'separationDurationSeconds': summary.durationSeconds,
+        },
     });
   }
 }

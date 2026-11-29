@@ -8,6 +8,9 @@ import '../core/network/api_client.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/auth/data/session_controller.dart';
+import '../features/journey/data/auto_exit_coordinator.dart';
+import '../features/journey/data/auto_exit_monitor.dart';
+import '../features/journey/data/bus_location_repository.dart';
 import '../features/journey/data/journey_controller.dart';
 import '../features/journey/data/journey_repository.dart';
 import '../features/panic_request/data/outbox_database.dart';
@@ -27,6 +30,7 @@ class AppDependencies {
     required this.location,
     required this.journey,
     required this.panicRequests,
+    required this.autoExit,
   });
 
   factory AppDependencies.create({
@@ -37,6 +41,8 @@ class AppDependencies {
     LocationGateway? location,
     PanicOutbox? outbox,
     Duration? outboxRetryInterval = const Duration(seconds: 30),
+    Duration autoExitInterval = const Duration(seconds: 10),
+    bool autoExitEnabled = true,
   }) {
     final secureStore = store ?? FlutterSecureStore();
     late final SessionController session;
@@ -59,6 +65,16 @@ class AppDependencies {
       outbox: outbox ?? OutboxDatabase.open(),
       retryInterval: outboxRetryInterval,
     );
+    final autoExit = AutoExitCoordinator(
+      journey: journey,
+      session: session,
+      monitor: AutoExitMonitor(
+        location: locationGateway,
+        bus: BusLocationRepository(api),
+        pollInterval: autoExitInterval,
+      ),
+      enabled: autoExitEnabled,
+    );
     // Las solicitudes pendientes se envían antes de terminar el viaje.
     session
       ..addBeforeSignOutHook(panicRequests.retryQueued)
@@ -74,6 +90,7 @@ class AppDependencies {
       location: locationGateway,
       journey: journey,
       panicRequests: panicRequests,
+      autoExit: autoExit,
     );
   }
 
@@ -85,6 +102,7 @@ class AppDependencies {
   final LocationGateway location;
   final JourneyController journey;
   final PanicRequestController panicRequests;
+  final AutoExitCoordinator autoExit;
 }
 
 class AppScope extends InheritedWidget {

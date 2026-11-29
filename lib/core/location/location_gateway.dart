@@ -1,13 +1,17 @@
 import 'package:geolocator/geolocator.dart';
 
+import 'geo.dart';
+
 enum LocationAccess { granted, denied, deniedForever, serviceDisabled }
 
-/// Acceso a la ubicación del dispositivo. El bloque de fin automático añade
-/// aquí la lectura de posiciones.
+/// Acceso a la ubicación del dispositivo.
 abstract class LocationGateway {
   Future<LocationAccess> check();
   Future<LocationAccess> request();
   Future<void> openSettings();
+
+  /// Posiciones del dispositivo mientras la app está en primer plano.
+  Stream<GeoSample> watchPositions();
 }
 
 class GeolocatorLocationGateway implements LocationGateway {
@@ -43,6 +47,20 @@ class GeolocatorLocationGateway implements LocationGateway {
   Future<void> openSettings() async {
     await Geolocator.openAppSettings();
   }
+
+  @override
+  Stream<GeoSample> watchPositions() => Geolocator.getPositionStream(
+        locationSettings: AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+          intervalDuration: const Duration(seconds: 5),
+        ),
+      ).map((p) => GeoSample(
+            latitude: p.latitude,
+            longitude: p.longitude,
+            accuracyMeters: p.accuracy,
+            capturedAt: p.timestamp,
+          ));
 
   LocationAccess _map(LocationPermission permission) => switch (permission) {
         LocationPermission.always ||

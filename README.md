@@ -44,13 +44,15 @@ lib/
 ├── core/
 │   ├── config/                # AppConfig (URL base, versión de términos)
 │   ├── network/               # ApiClient único, ApiException, mensajes en español
+│   ├── location/              # Permisos/posiciones GPS (geolocator) y distancia
 │   ├── media/                 # Validación de imágenes y selector de fotos
 │   └── storage/               # SecureStore (flutter_secure_storage)
 ├── theme/  widgets/           # Tema Material 3 claro/oscuro y widgets compartidos
 └── features/
     ├── auth/                  # Registro, login, sesión, cuenta
     ├── passenger/             # PassengerShell (barra de navegación con 4 pestañas)
-    ├── journey/               # Mi viaje
+    ├── journey/               # Mi viaje y fin automático (SeparationDetector)
+    ├── panic_request/         # Solicitud de seguridad + cola local (Drift)
     ├── bus_alerts/            # Alertas del bus (pendiente, otro integrante)
     └── my_requests/           # Mis solicitudes (pendiente, otro integrante)
 ```
@@ -86,6 +88,18 @@ lib/
 - Un rechazo del backend (4xx distinto de 401/408/429) al enviar se muestra en pantalla para corregirlo; si ocurre al reintentar una solicitud ya en cola, queda marcada como no enviada con el motivo y el pasajero puede descartarla.
 - Limitaciones: la foto de las solicitudes en cola se guarda sin cifrar en la base SQLite local de la app; las solicitudes en cola no se borran al cerrar sesión (se envían con la siguiente sesión, y el backend las rechaza si el viaje no es de esa cuenta); el reintento automático solo corre con la app abierta.
 - Las pruebas de la cola usan `MemoryPanicOutbox` y `OutboxDatabase` con SQLite en memoria; no se ha probado contra el backend real.
+
+## Fin automático del viaje (US24)
+
+- Con un viaje activo, permiso de ubicación y `busId` conocido, la app lee el GPS del teléfono (primer plano) y cada 10 s consulta `GET /api/v1/vehicles/{busId}/location` para comparar ambas posiciones.
+- Regla (`SeparationDetector`, clase Dart pura con pruebas): el pasajero está a **más de 100 m** de la unidad durante **60 s continuos**. Solo cuenta una comparación si ambas posiciones tienen **≤ 60 s** de antigüedad y **≤ 30 m** de imprecisión. Cualquier fallo reinicia el contador: falta una posición, posición vieja o imprecisa, el pasajero vuelve a estar cerca, o pasan **más de 30 s** entre dos comparaciones válidas.
+- Estar sin conexión nunca se interpreta como bajarse: sin respuesta del backend no hay comparación y, al volver la red, el conteo empieza de cero. Un 404 `LOCATION_UNAVAILABLE` (unidad sin posición) tampoco cuenta.
+- Al confirmarse, se envía `POST /api/v1/journeys/{id}/end` con `reason=AUTOMATIC_SEPARATION`, `endedAt` = momento en que empezó la separación y `summary` (distancia al confirmar y segundos separado). Si falla la conexión, el fin queda pendiente con esa misma hora y se envía antes de iniciar otro viaje, al iniciar o restaurar sesión. Si el backend rechaza la hora o el resumen (`INVALID_END_TIME` / `INVALID_END_SUMMARY`), se reintenta con la hora del servidor y, si hace falta, sin resumen.
+- El GPS se detiene al terminar el viaje (manual, automático o al cerrar sesión) y al expirar la sesión; se reanuda al volver a iniciar sesión con el viaje aún activo.
+- La pantalla informa si el fin automático está disponible: falta permiso o GPS apagado, `busId` desconocido, o activo.
+- **Limitación (segundo plano)**: el seguimiento solo funciona con la app abierta. No hay servicio en primer plano ni permiso de ubicación en segundo plano; si Android suspende la app, no hay comparaciones, el contador se reinicia y el viaje no se termina solo (el pasajero puede finalizarlo manualmente).
+- Limitación: la antigüedad de las posiciones usa el reloj del teléfono contra `capturedAt` del servidor; un reloj muy desfasado impediría el fin automático (nunca lo provocaría).
+- Requiere `busId` en `POST /api/v1/journeys` (rama `feature/journey-bus-reference` de `safebus-api`). Al 2026-11-28 el backend de producción **aún no la tiene desplegada**, por lo que el flujo no se ha probado de punta a punta contra el API real; solo con pruebas automáticas (`MockClient`, reloj y GPS simulados).
 
 ## Firma release y distribución (Firebase App Distribution, solo Android)
 

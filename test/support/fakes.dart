@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:safebus_mobile/app/app_dependencies.dart';
+import 'package:safebus_mobile/core/location/geo.dart';
 import 'package:safebus_mobile/core/location/location_gateway.dart';
 import 'package:safebus_mobile/core/media/image_validator.dart';
 import 'package:safebus_mobile/core/media/photo_picker.dart';
@@ -45,6 +47,11 @@ class FakeLocationGateway implements LocationGateway {
 
   @override
   Future<void> openSettings() async => settingsOpened++;
+
+  final positions = StreamController<GeoSample>.broadcast();
+
+  @override
+  Stream<GeoSample> watchPositions() => positions.stream;
 }
 
 Map<String, dynamic> journeyBody({
@@ -97,6 +104,7 @@ AppDependencies testDependencies(
   PhotoPicker? photoPicker,
   LocationGateway? location,
   PanicOutbox? outbox,
+  bool autoExitEnabled = false,
 }) {
   return AppDependencies.create(
     baseUrl: 'https://api.test',
@@ -106,5 +114,6 @@ AppDependencies testDependencies(
     location: location ?? FakeLocationGateway(),
     outbox: outbox ?? MemoryPanicOutbox(),
     outboxRetryInterval: null,
+    autoExitEnabled: autoExitEnabled,
   );
 }
