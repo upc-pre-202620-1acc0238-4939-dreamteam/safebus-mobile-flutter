@@ -44,13 +44,15 @@ lib/
 ├── core/
 │   ├── config/                # AppConfig (URL base, versión de términos)
 │   ├── network/               # ApiClient único, ApiException, mensajes en español
+│   ├── location/              # Permisos/posiciones GPS (geolocator) y distancia
 │   ├── media/                 # Validación de imágenes y selector de fotos
 │   └── storage/               # SecureStore (flutter_secure_storage)
 ├── theme/  widgets/           # Tema Material 3 claro/oscuro y widgets compartidos
 └── features/
     ├── auth/                  # Registro, login, sesión, cuenta
     ├── passenger/             # PassengerShell (barra de navegación con 4 pestañas)
-    ├── journey/               # Mi viaje
+    ├── journey/               # Mi viaje y fin automático (SeparationDetector)
+    ├── panic_request/         # Solicitud de seguridad + cola local (Drift)
     ├── bus_alerts/            # Alertas del bus (pendiente, otro integrante)
     └── my_requests/           # Mis solicitudes (pendiente, otro integrante)
 ```
