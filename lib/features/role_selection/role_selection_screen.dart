@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/safebus_logo.dart';
 import '../driver/driver_shift_screen.dart';
-import '../passenger/passenger_placeholder_screen.dart';
 import '../supervisor/supervisor_placeholder_screen.dart';
 
-/// Pantalla inicial: el usuario elige su rol.
+/// Selector de rol del prototipo original (Conductor/Supervisor). Ya no forma
+/// parte de la navegación: la app abre directo en el flujo de pasajero.
 class RoleSelectionScreen extends StatelessWidget {
   const RoleSelectionScreen({super.key});
 
@@ -40,17 +40,6 @@ class RoleSelectionScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => const DriverShiftScreen(),
-                  ),
-                ),
-              ),
-              _RoleCard(
-                icon: Icons.person_rounded,
-                color: AppColors.primary,
-                title: 'Pasajero',
-                subtitle: 'Verifica tu viaje y envía solicitudes.',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const PassengerPlaceholderScreen(),
                   ),
                 ),
               ),
