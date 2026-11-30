@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/app_dependencies.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/media/image_validator.dart';
 import '../../../core/media/photo_picker.dart';
 import '../../../core/network/api_exception.dart';
@@ -10,6 +9,7 @@ import '../../../widgets/error_banner.dart';
 import '../data/auth_repository.dart';
 import '../data/session_controller.dart';
 import '../domain/validators.dart';
+import 'terms_dialog.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -279,7 +279,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         'Acepto los términos y el uso de mis datos.'),
                   ),
                   TextButton(
-                    onPressed: _showTerms,
+                    onPressed: () => showTermsDialog(context),
                     child: const Text('Ver términos y uso de datos'),
                   ),
                 ],
@@ -296,30 +296,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2.5),
                   )
                 : const Text('Crear cuenta'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showTerms() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Términos y uso de datos'),
-        content: const SingleChildScrollView(
-          child: Text(
-            'SafeBus usa tu DNI y la foto de tu rostro para identificarte '
-            'durante tus viajes. Las solicitudes de seguridad que envíes y '
-            'su evidencia solo pueden ser vistas por ti y por la empresa de '
-            'transporte autorizada.\n\n'
-            'Versión de los términos: ${AppConfig.termsVersion}.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cerrar'),
           ),
         ],
       ),
