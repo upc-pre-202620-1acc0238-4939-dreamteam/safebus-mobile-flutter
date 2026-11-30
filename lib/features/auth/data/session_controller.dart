@@ -5,7 +5,15 @@ import '../../../core/storage/secure_store.dart';
 import '../domain/session.dart';
 import 'auth_repository.dart';
 
-enum SessionStatus { restoring, unauthenticated, authenticated }
+enum SessionStatus {
+  restoring,
+
+  /// No se pudo leer el almacenamiento seguro: la sesión guardada se conserva
+  /// y el usuario elige reintentar o ir al login.
+  restoreFailed,
+  unauthenticated,
+  authenticated,
+}
 
 typedef SessionHook = Future<void> Function();
 
@@ -27,17 +35,21 @@ class SessionController extends ChangeNotifier {
     required AuthRepository repository,
     required SecureStore store,
     DateTime Function()? now,
+    Duration storageTimeout = const Duration(seconds: 10),
   })  : _repository = repository,
         _store = store,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now,
+        _storageTimeout = storageTimeout;
 
   final AuthRepository _repository;
   final SecureStore _store;
   final DateTime Function() _now;
+  final Duration _storageTimeout;
   final List<SessionHook> _beforeSignOut = [];
   final List<SessionHook> _afterSignIn = [];
 
   bool _signingOut = false;
+  bool _restoring = false;
   SessionStatus _status = SessionStatus.restoring;
   Session? _session;
   String? _notice;
@@ -59,33 +71,58 @@ class SessionController extends ChangeNotifier {
   /// Se ejecuta tras iniciar o restaurar sesión (reintentos pendientes).
   void addAfterSignInHook(SessionHook hook) => _afterSignIn.add(hook);
 
+  /// Recupera la sesión guardada. Solo borra credenciales si están corruptas,
+  /// son de otro rol o ya expiraron; un fallo de lectura las conserva y deja
+  /// el estado en [SessionStatus.restoreFailed] para reintentar.
   Future<void> restore() async {
-    Session? stored;
+    if (_restoring) return;
+    _restoring = true;
     try {
-      final raw = await _store.read(sessionStorageKey);
-      if (raw != null) stored = Session.decode(raw);
-    } on Object {
-      stored = null;
+      if (_status != SessionStatus.restoring) {
+        _status = SessionStatus.restoring;
+        notifyListeners();
+      }
+      final String? raw;
+      try {
+        raw = await _store.read(sessionStorageKey).timeout(_storageTimeout);
+      } on Object {
+        _status = SessionStatus.restoreFailed;
+        notifyListeners();
+        return;
+      }
+      if (raw == null) {
+        _setUnauthenticated();
+        return;
+      }
+      final Session stored;
+      try {
+        stored = Session.decode(raw);
+      } on Object {
+        await _deleteStoredSession();
+        _setUnauthenticated();
+        return;
+      }
+      final expired = stored.isExpiredAt(_now());
+      if (stored.role != AuthRepository.passengerRole || expired) {
+        await _deleteStoredSession();
+        _setUnauthenticated(
+          notice: expired ? 'Tu sesión expiró. Inicia sesión nuevamente.' : null,
+        );
+        return;
+      }
+      _session = stored;
+      _status = SessionStatus.authenticated;
+      notifyListeners();
+    } finally {
+      _restoring = false;
     }
-    if (stored == null) {
-      await _store.delete(sessionStorageKey);
-      _setUnauthenticated();
-      return;
-    }
-    if (stored.role != AuthRepository.passengerRole ||
-        stored.isExpiredAt(_now())) {
-      await _store.delete(sessionStorageKey);
-      _setUnauthenticated(
-        notice: stored.isExpiredAt(_now())
-            ? 'Tu sesión expiró. Inicia sesión nuevamente.'
-            : null,
-      );
-      return;
-    }
-    _session = stored;
-    _status = SessionStatus.authenticated;
-    notifyListeners();
     await _runHooks(_afterSignIn);
+  }
+
+  /// Desde la pantalla de error de restauración: ir al login sin borrar nada.
+  void continueToLogin() {
+    if (_status != SessionStatus.restoreFailed) return;
+    _setUnauthenticated();
   }
 
   Future<void> signIn({required String dni, required String password}) async {
@@ -135,11 +172,21 @@ class SessionController extends ChangeNotifier {
   Future<void> handleUnauthorized({String? usedToken}) async {
     if (_status != SessionStatus.authenticated || _signingOut) return;
     if (usedToken != null && usedToken != _session?.accessToken) return;
-    await _store.delete(sessionStorageKey);
+    await _deleteStoredSession();
     _setUnauthenticated(notice: 'Tu sesión expiró. Inicia sesión nuevamente.');
   }
 
   void clearNotice() => _notice = null;
+
+  /// Si el borrado falla, la sesión local igual se descarta: la siguiente
+  /// apertura vuelve a intentarlo.
+  Future<void> _deleteStoredSession() async {
+    try {
+      await _store.delete(sessionStorageKey);
+    } on Object {
+      // Ignorado a propósito.
+    }
+  }
 
   void _setUnauthenticated({String? notice}) {
     _session = null;

@@ -54,6 +54,28 @@ class FakeLocationGateway implements LocationGateway {
   Stream<GeoSample> watchPositions() => positions.stream;
 }
 
+/// Almacén que puede fallar al leer o borrar, o quedarse colgado al leer.
+class FaultySecureStore extends MemorySecureStore {
+  bool failRead = false;
+  bool failDelete = false;
+  bool hangRead = false;
+  int deletes = 0;
+
+  @override
+  Future<String?> read(String key) {
+    if (hangRead) return Completer<String?>().future;
+    if (failRead) return Future.error(StateError('read failed'));
+    return super.read(key);
+  }
+
+  @override
+  Future<void> delete(String key) {
+    deletes++;
+    if (failDelete) return Future.error(StateError('delete failed'));
+    return super.delete(key);
+  }
+}
+
 Map<String, dynamic> journeyBody({
   int journeyId = 41,
   int? busId = 7,

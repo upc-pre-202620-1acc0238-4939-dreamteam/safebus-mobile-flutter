@@ -61,6 +61,10 @@ class _SafeBusAppState extends State<SafeBusApp> {
           listenable: _session,
           builder: (context, _) => switch (_session.status) {
             SessionStatus.restoring => const _SplashScreen(),
+            SessionStatus.restoreFailed => _RestoreFailedScreen(
+                onRetry: _session.restore,
+                onLogin: _session.continueToLogin,
+              ),
             SessionStatus.unauthenticated => const LoginScreen(),
             SessionStatus.authenticated => const PassengerShell(),
           },
@@ -77,6 +81,53 @@ class _SplashScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Scaffold(
       body: Center(child: SafeBusLogo(fontSize: 40)),
+    );
+  }
+}
+
+class _RestoreFailedScreen extends StatelessWidget {
+  const _RestoreFailedScreen({required this.onRetry, required this.onLogin});
+
+  final VoidCallback onRetry;
+  final VoidCallback onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SafeBusLogo(fontSize: 40),
+                const SizedBox(height: 32),
+                Text(
+                  'No pudimos recuperar tu sesión',
+                  style: theme.textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Tu sesión sigue guardada. Reintenta o inicia sesión de nuevo.',
+                  style: theme.textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(onPressed: onRetry, child: const Text('Reintentar')),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: onLogin,
+                  child: const Text('Ir a iniciar sesión'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
