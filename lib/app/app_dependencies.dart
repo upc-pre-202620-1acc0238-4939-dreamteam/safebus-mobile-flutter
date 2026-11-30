@@ -6,7 +6,9 @@ import '../core/location/location_gateway.dart';
 import '../core/media/photo_picker.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/secure_store.dart';
+import '../features/auth/data/account_profile_controller.dart';
 import '../features/auth/data/auth_repository.dart';
+import '../features/auth/data/passenger_profile_repository.dart';
 import '../features/auth/data/session_controller.dart';
 import '../features/journey/data/auto_exit_coordinator.dart';
 import '../features/journey/data/auto_exit_monitor.dart';
@@ -26,6 +28,7 @@ class AppDependencies {
     required this.store,
     required this.auth,
     required this.session,
+    required this.profile,
     required this.photoPicker,
     required this.location,
     required this.journey,
@@ -54,6 +57,11 @@ class AppDependencies {
     );
     final auth = AuthRepository(api);
     session = SessionController(repository: auth, store: secureStore);
+    final profile = AccountProfileController(
+      repository: PassengerProfileRepository(api),
+      ownerId: () => session.userId,
+    );
+    session.addListener(profile.onSessionChanged);
     final locationGateway = location ?? GeolocatorLocationGateway();
     final journey = JourneyController(
       repository: JourneyRepository(api),
@@ -92,6 +100,7 @@ class AppDependencies {
       store: secureStore,
       auth: auth,
       session: session,
+      profile: profile,
       photoPicker: photoPicker ?? ImagePickerPhotoPicker(),
       location: locationGateway,
       journey: journey,
@@ -104,6 +113,7 @@ class AppDependencies {
   final SecureStore store;
   final AuthRepository auth;
   final SessionController session;
+  final AccountProfileController profile;
   final PhotoPicker photoPicker;
   final LocationGateway location;
   final JourneyController journey;

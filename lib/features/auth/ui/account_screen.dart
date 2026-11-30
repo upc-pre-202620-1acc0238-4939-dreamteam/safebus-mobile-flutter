@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_dependencies.dart';
 import '../../../theme/app_colors.dart';
+import '../../../widgets/error_banner.dart';
+import '../data/account_profile_controller.dart';
+import 'terms_dialog.dart';
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -45,6 +48,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final profile = AppScope.of(context).profile;
     return Scaffold(
       appBar: AppBar(title: const Text('Cuenta')),
       body: Padding(
@@ -52,18 +56,18 @@ class _AccountScreenState extends State<AccountScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                  child: const Icon(Icons.person_rounded,
-                      color: AppColors.primary),
-                ),
-                title: const Text('Pasajero'),
-                subtitle: const Text('Sesión iniciada'),
+            Expanded(
+              child: SingleChildScrollView(
+                child: _ProfileCard(profile: profile),
               ),
             ),
-            const Spacer(),
+            const SizedBox(height: 16),
+            TextButton.icon(
+              onPressed: () => showTermsDialog(context),
+              icon: const Icon(Icons.description_outlined),
+              label: const Text('Ver términos y uso de datos'),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _signingOut ? null : _confirmSignOut,
               icon: _signingOut
@@ -81,6 +85,91 @@ class _AccountScreenState extends State<AccountScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({required this.profile});
+
+  final AccountProfileController profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: profile,
+      builder: (context, _) {
+        if (profile.status == AccountProfileStatus.idle) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            profile.ensureLoaded();
+          });
+        }
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: switch (profile.status) {
+              AccountProfileStatus.ready => _ProfileDetails(profile: profile),
+              AccountProfileStatus.error => ErrorBanner(
+                  message: profile.error ??
+                      'No pudimos cargar los datos de tu cuenta.',
+                  onRetry: profile.load,
+                ),
+              _ => const SizedBox(
+                  height: 160,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ProfileDetails extends StatelessWidget {
+  const _ProfileDetails({required this.profile});
+
+  final AccountProfileController profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = profile.photo;
+    return Column(
+      children: [
+        ClipOval(
+          child: SizedBox(
+            width: 120,
+            height: 120,
+            child: photo == null
+                ? const _PhotoPlaceholder()
+                : Image(
+                    image: photo,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: false,
+                    semanticLabel: 'Foto de rostro registrada',
+                    errorBuilder: (_, __, ___) => const _PhotoPlaceholder(),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'DNI: ${profile.dni}',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ],
+    );
+  }
+}
+
+class _PhotoPlaceholder extends StatelessWidget {
+  const _PhotoPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.primary.withValues(alpha: 0.12),
+      child: const Icon(Icons.person_rounded,
+          size: 64, color: AppColors.primary),
     );
   }
 }
