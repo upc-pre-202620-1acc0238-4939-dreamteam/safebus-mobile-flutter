@@ -66,6 +66,7 @@ lib/
 ## Sesión
 
 - El token se guarda en `flutter_secure_storage`. Al abrir la app se restaura y, si expiró o el backend responde 401, se vuelve al login con un aviso.
+- Si no se puede leer el almacenamiento seguro al abrir (error o más de 10 s), la sesión guardada **no se borra**: se muestra «No pudimos recuperar tu sesión» con **Reintentar** e **Ir a iniciar sesión**. Solo se borra si está corrupta, es de otro rol o expiró (login con «Tu sesión expiró»). Sin internet no se borra nada.
 - Solo se aceptan cuentas con rol `PASSENGER`.
 - `SessionController` expone ganchos (`addBeforeSignOutHook`, `addAfterSignInHook`) para que el viaje activo se termine o se encole al cerrar sesión.
 

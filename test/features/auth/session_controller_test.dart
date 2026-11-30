@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:safebus_mobile/core/media/image_validator.dart';
@@ -5,6 +7,8 @@ import 'package:safebus_mobile/core/network/api_exception.dart';
 import 'package:safebus_mobile/core/storage/secure_store.dart';
 import 'package:safebus_mobile/features/auth/data/auth_repository.dart';
 import 'package:safebus_mobile/features/auth/data/session_controller.dart';
+import 'package:safebus_mobile/features/journey/domain/active_journey.dart';
+import 'package:safebus_mobile/features/journey/data/journey_controller.dart';
 
 import '../../support/fakes.dart';
 
@@ -158,5 +162,127 @@ void main() {
           .register(dni: '12345678', password: 'secreto123', facePhoto: photo),
       throwsA(isA<RegistrationCompletedException>()),
     );
+  });
+
+  group('restore resiliente', () {
+    Future<String> savedSession({String? expiresAt}) async {
+      final seed = MemorySecureStore();
+      final deps = testDependencies(
+          (_) async => jsonResponse(200, signInBody(expiresAt: expiresAt)),
+          store: seed);
+      await deps.session.signIn(dni: '12345678', password: 'secreto123');
+      return seed.values[sessionStorageKey]!;
+    }
+
+    test('si borrar una sesión corrupta falla, igual termina en el login',
+        () async {
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] = 'no-es-json'
+        ..failDelete = true;
+      final deps = testDependencies((_) async => http.Response('', 500),
+          store: store);
+      await deps.session.restore();
+      expect(deps.session.status, SessionStatus.unauthenticated);
+    });
+
+    test('si borrar una sesión expirada falla, igual muestra el aviso',
+        () async {
+      final expired =
+          DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] =
+            await savedSession(expiresAt: expired.toIso8601String())
+        ..failDelete = true;
+      final deps = testDependencies((_) async => http.Response('', 500),
+          store: store);
+      await deps.session.restore();
+      expect(deps.session.status, SessionStatus.unauthenticated);
+      expect(deps.session.notice, contains('expiró'));
+    });
+
+    test('un fallo temporal de lectura no borra la sesión guardada y no '
+        'queda cargando', () async {
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] = await savedSession()
+        ..failRead = true;
+      final deps = testDependencies((_) async => http.Response('', 500),
+          store: store);
+      await deps.session.restore();
+      expect(deps.session.status, isNot(SessionStatus.restoring));
+      expect(deps.session.status, isNot(SessionStatus.authenticated));
+      expect(store.deletes, 0);
+      expect(store.values.containsKey(sessionStorageKey), isTrue);
+    });
+
+    test('tras un fallo de lectura, reintentar recupera la sesión', () async {
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] = await savedSession()
+        ..failRead = true;
+      final deps = testDependencies((_) async => http.Response('', 500),
+          store: store);
+      await deps.session.restore();
+      store.failRead = false;
+      await deps.session.restore();
+      expect(deps.session.status, SessionStatus.authenticated);
+      expect(deps.session.accessToken, testJwt);
+    });
+
+    test('sin internet al abrir conserva la sesión y el viaje activo',
+        () async {
+      final store = MemorySecureStore()
+        ..values[sessionStorageKey] = await savedSession()
+        ..values[activeJourneyKey('1')] =
+            ActiveJourney.fromApi(journeyBody()).encode();
+      final deps = testDependencies(
+          (_) async => throw const SocketException('sin red'),
+          store: store);
+      await deps.session.restore();
+      expect(deps.session.status, SessionStatus.authenticated);
+      expect(store.values.containsKey(sessionStorageKey), isTrue);
+      expect(deps.journey.current?.journeyId, 41);
+    });
+
+    test('un 401 real cierra la sesión aunque borrar falle', () async {
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] = await savedSession();
+      final deps = testDependencies((_) async => jsonResponse(401, null),
+          store: store);
+      await deps.session.restore();
+      store.failDelete = true;
+      await expectLater(deps.api.getJson('/api/v1/vehicles/1/location'),
+          throwsA(isA<ApiException>()));
+      expect(deps.session.status, SessionStatus.unauthenticated);
+      expect(deps.session.notice, contains('expiró'));
+    });
+
+    test('una lectura colgada termina por tiempo y ofrece reintentar',
+        () async {
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] = await savedSession()
+        ..hangRead = true;
+      final deps = testDependencies((_) async => http.Response('', 500),
+          store: store);
+      final session = SessionController(
+        repository: deps.auth,
+        store: store,
+        storageTimeout: const Duration(milliseconds: 50),
+      );
+      await session.restore();
+      expect(session.status, SessionStatus.restoreFailed);
+      expect(store.deletes, 0);
+    });
+
+    test('continueToLogin deja el login sin borrar lo guardado', () async {
+      final store = FaultySecureStore()
+        ..values[sessionStorageKey] = await savedSession()
+        ..failRead = true;
+      final deps = testDependencies((_) async => http.Response('', 500),
+          store: store);
+      await deps.session.restore();
+      deps.session.continueToLogin();
+      expect(deps.session.status, SessionStatus.unauthenticated);
+      expect(deps.session.notice, isNull);
+      expect(store.deletes, 0);
+    });
   });
 }
